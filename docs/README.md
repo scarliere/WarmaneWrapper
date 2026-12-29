@@ -2,6 +2,10 @@
 
 Start with [the async SDK](PYTHON_SDK.md), the [Discord example](../examples/discord_bot.py) or the [quick start](../README.md). For maintenance use [contributing](CONTRIBUTING.md), [agent instructions](../AGENTS.md) and the [LLM context map](LLM_CONTEXT.md).
 
+## Future work
+
+[CLI shorthand proposal](CLI_PROPOSAL.md) covers direct character names, Armory URLs and readable terminal output.
+
 ## Running code and design
 
 See [operations](OPERATIONS.md) for package installation, APIs, tracking, Python releases and addon instructions.

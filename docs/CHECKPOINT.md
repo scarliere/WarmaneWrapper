@@ -82,3 +82,7 @@
 ## GitHub preparation
 
 - Confirmed origin scarliere/WarmaneWrapper had no advertised refs. Checked ignore rules, source links, CLI help and 23 core tests. Added GitHub installation examples and line-ending rules.
+
+## Future CLI work
+
+- Recorded the [direct lookup proposal](CLI_PROPOSAL.md) and verified local links. CLI behavior remains unchanged.
