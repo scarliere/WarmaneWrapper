@@ -1,0 +1,4 @@
+## Interface: 30300
+## Title: Warmane Locks
+## Notes: Copy your current raid resets with /wwlocks
+WarmaneLocks.lua

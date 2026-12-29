@@ -1,0 +1,83 @@
+import unittest
+from unittest.mock import patch
+
+from warmane import Warmane
+from warmane_tools import analysis
+from tests.test_warmane import IDENTITY, response
+
+
+class AnalysisTests(unittest.TestCase):
+    def test_readiness(self):
+        snapshot = {"character":{"gearScore":5200}}
+        self.assertEqual(analysis.readiness(snapshot,None,5000)["result"],"met")
+        self.assertEqual(analysis.readiness(snapshot,None,5300)["result"],"unmet")
+        self.assertEqual(analysis.readiness(snapshot,None,5000,required=[123])["result"],"unknown")
+        self.assertRaises(ValueError,analysis.readiness,snapshot,None)
+
+    def test_changes_and_duplicates(self):
+        a = dict(character=IDENTITY, items=[{"itemId":1,"enchantId":2},{"itemId":3},{"itemId":3}])
+        b = dict(character=IDENTITY, items=[{"itemId":3},{"itemId":1,"enchantId":4}])
+        diff = analysis.compare(a,b)
+        self.assertEqual(diff["removed"],[3])
+        self.assertEqual(diff["enhancements"]["1"]["enchantId"],[2,4])
+
+    def test_lockouts(self):
+        self.assertEqual(analysis.lockouts("WW1\nRaid\tHeroic\t25\t600")[0]["resetEpoch"],600)
+        self.assertRaises(ValueError,analysis.lockouts,"not an export")
+
+    @patch("warmane.core.time.sleep")
+    def test_guild_latest_only(self, sleep):
+        with Warmane(":memory:") as c, patch.object(c.session,"get") as get:
+            for guild in ("Test Guild", None):
+                identity = dict(IDENTITY,guild=guild)
+                get.return_value = response(dict(character=identity,items=[],talents={}), cache="max-age=0")
+                c.character(**IDENTITY,track=True)
+                self.assertEqual(len(c.guild("test guild","Icecrown")["members"]), int(bool(guild)))
+
+    def test_armory(self):
+        html = """<div id="spec-0" class="talents-container"><div class="talent-frame">
+        <div class="talent-tree"><div class="tier"><a class="talent col1" href="/spell=123">
+        <span class="talent-points">2/5</span></a></div></div>
+        <div class="talent-tree-info"><span>Holy</span><span>2</span></div></div></div>"""
+        nodes = analysis.armory_talents(html)[0]["trees"][0]["nodes"]
+        self.assertEqual(nodes[0]["spellId"], 123)
+        self.assertRaises(ValueError, analysis.armory_talents, html.replace("2/5","1/5"))
+        self.assertEqual(analysis.decode_talents("003")[2], {"position":3, "rank":3})
+
+    def test_equipment(self):
+        gear = analysis.equipment([{"itemId":2,"gemId1":7,"enchantId":3}],
+            {"3":"Test"}, {"7":{"name":"X"},"8":{"name":"Y","enchant_id":7}})
+        self.assertEqual(gear[0]["enchantName"],"Test")
+        self.assertEqual(len(gear[0]["gems"][0]["candidates"]), 2)
+
+    def test_uwu(self):
+        with Warmane(":memory:") as c, patch.object(c.session,"get") as get:
+            get.return_value = response(dict(name="Test", server="Icecrown", bosses={"Boss":{}}))
+            self.assertEqual(c.uwu("Test","Icecrown",3)[0]["status"], "ok")
+            self.assertTrue(get.call_args.args[0].endswith("/character/Icecrown/Test/3"))
+            self.assertRaises(ValueError, c.uwu, "Test","Icecrown",4)
+
+    def test_guild_html(self):
+        html = """<table><thead><tr><th>Name</th><th>Rank</th></tr></thead>
+        <tbody id="data-table-list"><tr><td><a href="/character/Test/Icecrown/profile">Test</a></td>
+        <td>Officer</td></tr></tbody></table>"""
+        self.assertEqual(analysis.guild_profile(html)["members"][0]["rank"],"Officer")
+
+    def test_no_store(self):
+        with Warmane(":memory:") as c, patch.object(c.session,"get") as get:
+            get.return_value = response(dict(character=IDENTITY, items=[], talents={}),cache="no-store")
+            self.assertEqual(c.character(**IDENTITY,track=True)[0]["status"],"partial")
+            self.assertFalse(c.history(**IDENTITY)["snapshots"])
+
+    @patch("warmane.core.time.sleep")
+    def test_history(self, sleep):
+        with Warmane(":memory:") as c, patch.object(c.session,"get") as get:
+            for item in (1,2):
+                get.return_value = response(dict(character=IDENTITY, items=[{"itemId":item}], talents={}),cache="max-age=0")
+                c.character(**IDENTITY, track=True)
+            get.return_value = response(dict(character=IDENTITY,available=True,complete=True,
+                groups=[{"raidSizes":[{"raidSize":10,"achievements":[{"earned":True,"id":123}]}]}]))
+            c.character(**IDENTITY,sections="progression",track=True)
+            h = c.history(**IDENTITY)
+            self.assertEqual(h["snapshots"][-1]["changes"]["added"], [2])
+            self.assertEqual(h["achievements"][0]["firstObservedIds"], ["123"])

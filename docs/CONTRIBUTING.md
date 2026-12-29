@@ -1,0 +1,30 @@
+# Contributing
+
+From the repository root, create an isolated Python 3.10+ environment. These PowerShell commands work without activating it.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[api,test,discord]"
+.\.venv\Scripts\python.exe -B -m unittest -v
+.\.venv\Scripts\python.exe -B -m unittest tests.sdk_integration tests.discord_integration tests.api_integration -v
+.\.venv\Scripts\python.exe -B warmane.py --help
+```
+
+On macOS and Linux use `.venv/bin/python` in place of the Windows interpreter path. The pinned dependencies are shared with the collector. The wrapper needs no .env. Run commands from the root so Python can import both modules.
+
+The API integration suite uses mocked upstream responses and an in-process ASGI test client. Windows asyncio needs a functioning local socket pair. Run this suite in a normal Python environment if sandbox socket creation stalls.
+
+## Before submitting a change
+
+- Keep the Python and CLI interfaces consistent. Check command help and exit codes. Preserve existing methods and field names or document a migration.
+- For a changed parser, test a valid example and a missing or malformed field. For transport changes, exercise caching, pacing and denial behavior with mocked responses. Use synthetic identifiers.
+- Review `git status --short` and `git diff --check`. Review staged changes with `git diff --cached --check`. Exclude private data and machine-specific files.
+- Update the [user guide](../README.md) for visible changes and [checkpoint](CHECKPOINT.md) for completed tasks. Record any skipped checks.
+
+## Reporting issues
+
+Include the Python version, operation, sanitized status and a minimal synthetic example. Omit credentials and raw response captures. For an upstream refusal, report the status and stop. The [verification plan](VERIFICATION_PLAN.md) describes the limits of current evidence.
+
+## Build a Python release
+
+Run `python -B scripts/build_release.py` with the target interpreter and platform. Building needs pip, network access and compatible dependency wheels. The builder installs the wrapper with the api extra into a temporary directory, excludes console launchers and local origin metadata, and tests an extracted copy with system packages disabled. Use the universal wheel in dist/ for Python developers. Distribute the platform-specific ZIP and corresponding SHA-256 file from dist/. Do not include the addon, local database or test environment. Verify the hash with `Get-FileHash -Algorithm SHA256` on Windows.

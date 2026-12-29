@@ -1,0 +1,409 @@
+openapi: 3.1.0
+info:
+  title: Raiding public reads
+  version: 0.1.0
+  description: Unofficial partial models from one example and reference entries. Optional
+    properties and nullability are provisional. No refresh or identity operations.
+servers:
+- url: https://armory.raiding.site/api
+security: []
+paths:
+  /character/{name}/{realm}:
+    get:
+      summary: Read cached snapshot
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: realm
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Sampled public response, partial schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '404':
+          description: No cached snapshot
+  /character/{name}/{realm}/stats:
+    get:
+      summary: Read cached stats
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: realm
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Sampled public response, partial schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Stats'
+  /character/{name}/{realm}/achievements:
+    get:
+      summary: Read cached achievements
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: realm
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Sampled public response, partial schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Achievements'
+  /character/{name}/{realm}/gearsets:
+    get:
+      summary: Read cached gearsets
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: realm
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Sampled public response, partial schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gearsets'
+  /gems:
+    get:
+      summary: Read cached gems
+      responses:
+        '200':
+          description: Sampled public response, partial schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Gems'
+  /glyphs:
+    get:
+      summary: Read cached glyphs
+      responses:
+        '200':
+          description: Sampled public response, partial schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Glyphs'
+  /enchants:
+    get:
+      summary: Read cached enchants
+      responses:
+        '200':
+          description: Sampled public response, partial schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Enchants'
+components:
+  schemas:
+    Identity:
+      type: object
+      properties:
+        name:
+          type: string
+        realm:
+          type: string
+    Ratings:
+      type: object
+      additionalProperties:
+        type: object
+        properties:
+          rating:
+            type: number
+          percent:
+            type: number
+    Snapshot:
+      type: object
+      properties:
+        updatedAt:
+          type: string
+        character:
+          type: object
+          properties:
+            name:
+              type: string
+            realm:
+              type: string
+            level:
+              type: integer
+            guild: {}
+            gearScore:
+              type: number
+            averageItemLevel:
+              type: number
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              itemId:
+                type: integer
+              enchantId:
+                type:
+                - integer
+                - 'null'
+              gemId1:
+                type:
+                - integer
+                - 'null'
+              gemId2:
+                type:
+                - integer
+                - 'null'
+              gemId3:
+                type:
+                - integer
+                - 'null'
+              transmogId:
+                type:
+                - integer
+                - 'null'
+        professions:
+          type: array
+          items:
+            type: object
+            properties:
+              professionName:
+                type: string
+              skill:
+                type: integer
+              maxSkill:
+                type: integer
+        talents:
+          type: object
+          properties:
+            spec1:
+              type: object
+              properties:
+                name:
+                  type: string
+                talentString:
+                  type: string
+            spec2:
+              type: object
+              properties:
+                name:
+                  type: string
+                talentString:
+                  type: string
+        stats:
+          type: object
+        achievements:
+          type: object
+          properties:
+            available:
+              type: boolean
+            earnedCount:
+              type: integer
+            cachedCategoryCount:
+              type: integer
+            endpoint:
+              type: string
+        uwuLogs:
+          type: object
+          properties:
+            overallRank:
+              type: integer
+            overallPoints:
+              type: number
+            specId:
+              type: string
+            specName:
+              type: string
+            updatedAt:
+              type: string
+    Stats:
+      type: object
+      properties:
+        updatedAt:
+          type: string
+        character:
+          $ref: '#/components/schemas/Identity'
+        stats:
+          type: object
+          properties:
+            spec1:
+              type: object
+              properties:
+                name:
+                  type: string
+                available:
+                  type: boolean
+                loadout:
+                  type: integer
+                level:
+                  type: integer
+                primary:
+                  type: object
+                attackPower:
+                  type: number
+                spellPower:
+                  type: number
+                ratings:
+                  $ref: '#/components/schemas/Ratings'
+                talentHitPercent:
+                  type: object
+            spec2:
+              type: object
+              properties:
+                name:
+                  type: string
+                available:
+                  type: boolean
+                loadout:
+                  type: integer
+                level:
+                  type: integer
+                primary:
+                  type: object
+                attackPower:
+                  type: number
+                spellPower:
+                  type: number
+                ratings:
+                  $ref: '#/components/schemas/Ratings'
+                talentHitPercent:
+                  type: object
+    Achievements:
+      type: object
+      properties:
+        updatedAt:
+          type: string
+        character:
+          $ref: '#/components/schemas/Identity'
+        available:
+          type: boolean
+        complete:
+          type: boolean
+        earnedCount:
+          type: integer
+        cachedCategoryCount:
+          type: integer
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              title:
+                type: string
+              raidSizes:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    raidSize:
+                      type: integer
+                    achievements:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          id:
+                            type: integer
+                          raid:
+                            type: string
+                          section:
+                            type: string
+                          difficulty:
+                            type: string
+                          earned:
+                            type: boolean
+                          earnedDate:
+                            type:
+                            - string
+                            - 'null'
+    Gearsets:
+      type: object
+      properties:
+        character:
+          $ref: '#/components/schemas/Identity'
+        gearSets:
+          type: array
+          items:
+            type: object
+    Gems:
+      type: object
+      additionalProperties:
+        type: object
+        properties:
+          item_id:
+            type: integer
+          name:
+            type: string
+          enchant_id:
+            type: integer
+          spell_id:
+            type: integer
+          craft_spell_id:
+            type: integer
+          effect_spell_id:
+            type:
+            - integer
+            - 'null'
+          icon:
+            type: string
+          quality:
+            type: integer
+    Glyphs:
+      type: object
+      additionalProperties:
+        type: object
+        properties:
+          item_id:
+            type: integer
+          name:
+            type: string
+          glyph_id:
+            type: integer
+          spell_id:
+            type: integer
+          item_spell_id:
+            type: integer
+          type:
+            type: string
+          class_id:
+            type: integer
+          class_name:
+            type: string
+          quality:
+            type: integer
+          icon:
+            type: string
+          item_level:
+            type: integer
+    Enchants:
+      type: object
+      additionalProperties:
+        type: string

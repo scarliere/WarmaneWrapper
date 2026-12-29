@@ -1,0 +1,27 @@
+# Local secrets, captures and editor settings
+.env
+.env.*
+!.env.example
+*.har
+*.sqlite3*
+*.db
+lockouts*.txt
+*.pem
+*.key
+cookies*.txt
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Python, tests and builds
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
