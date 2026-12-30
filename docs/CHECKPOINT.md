@@ -152,3 +152,7 @@
 
 - Implemented all 15 proposed shortcuts for 0.8.0 and documented the new flags and commands. Public Armory PvP summaries validate the active profile link. Verified the two PvP labels and profile selectors on three archived WarmaneAPI fixtures. Used no live Warmane or UwU requests. Online is a realm-wide population total. Cache clear retains recorded history and pacing. Export uses exclusive file creation.
 - Passed 41 unit and 22 integration tests on Windows, CLI help, Ruff, mypy, SemVer changelog validation, Twine strict, reference link and flag coverage checks. Built and verified the wheel, source archive and Windows CPython 3.14 bundle with SHA-256 sidecars. Checked the installed wheel and a local serve OpenAPI response. No remote push or publication of 0.8.0.
+
+## Consolidated macOS CI
+
+- Moved all five Python versions into isolated environments on one ARM64 runner per CI invocation. Release preparation builds and uploads the macOS bundle on that same runner. Windows and Linux remain parallel. Updated the release guide. All workflow schemas, 41 unit tests, 22 integration tests, CLI help and whitespace checks passed. The 0.8.0 release candidate remains pinned to 148d3a5.
