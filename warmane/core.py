@@ -13,7 +13,7 @@ import requests
 from warmane_tools.models import _character
 from warmane_tools.sdk import DEFAULT_REALM
 from warmane_tools.store import Store
-from warmane_tools import __version__, analysis
+from warmane_tools import __version__, analysis, gear
 
 from scripts.all_possible_data.api_client import ARM, WEB, Client as Collector
 
@@ -216,7 +216,7 @@ class Warmane:
                     sourceTimes=[left["sourceUpdatedAt"], right["sourceUpdatedAt"]],
                     differences=analysis.compare(left["data"], right["data"]))
 
-    def analyze(self, name, realm, resolve=False):
+    def analyze(self, name, realm, resolve=False, *, include_stats=False):
         snapshot = self.character(name, realm)[0]
         if not snapshot["data"]:
             return [snapshot]
@@ -228,7 +228,7 @@ class Warmane:
                 if ref["issues"]:
                     snapshot["issues"].extend(ref["issues"])
         return dict(character=snapshot["data"]["character"], sourceUpdatedAt=snapshot["sourceUpdatedAt"],
-                    issues=snapshot["issues"], **analysis.analyze(snapshot["data"], **refs))
+                    issues=snapshot["issues"], **analysis.analyze(snapshot["data"], include_stats=include_stats, **refs))
 
     def readiness(self, name, realm, minimum_gs=None, minimum_ilvl=None, required=()):
         if minimum_gs is None and minimum_ilvl is None and not required:
@@ -300,11 +300,17 @@ class Warmane:
         return [record]
 
 
-def _profile(record, gear, talents):
+def _profile(record, show_gear, talents):
     def show(value):
         if value is None:
             return "unknown"
         return "".join(c if c.isprintable() else "?" for c in str(value))
+
+    def describe(kind, code, name, stats=None):
+        display = f"{show(name)} ({code})" if name else f"{kind} {code}"
+        if stats and stats != name:
+            display += f"  |  {show(stats)}"
+        return display
 
     if record["data"] is None:
         print(record["status"], file=sys.stderr)
@@ -324,12 +330,17 @@ def _profile(record, gear, talents):
             print(f"{show(key)}  {show(build.name)}  {build.points} points")
             if talents:
                 print(f"  Talent string {show(build.talent_string)}")
-        if gear:
+        if show_gear:
             if not player.equipment:
                 print("Equipment unknown" if player.equipment is None else "No equipment listed")
             for item in player.equipment or ():
-                gems = ", ".join(show(g) for g in item.gem_ids if g is not None)
-                print(f"Slot {item.index}  Item {item.item_id}  Enchant {show(item.enchant_id)}  Gems {gems or 'unknown'}")
+                print(f"Slot {item.index}  {describe('Item', item.item_id, item.item_name)}")
+                if item.enchant_id:
+                    bonus = gear.label("enchantStats", item.enchant_id)
+                    print(f"  Enchant  {describe('ID', item.enchant_id, item.enchant_name, bonus)}")
+                for socket, (code, name) in enumerate(zip(item.gem_ids, item.gem_names), 1):
+                    if code:
+                        print(f"  Gem {socket}    {describe('ID', code, name, gear.label('gemStats', code))}")
     for issue in record["issues"]:
         print(show(issue), file=sys.stderr)
     return int(record["status"] != "ok")
@@ -358,6 +369,12 @@ def _lookup(client, name, realm, args):
                 or not (sections or args["pvp"] or spec)):
             sections.insert(0, "snapshot")
     records = client.character(name, realm, sections, track=args["track"]) if sections else []
+    if (args["gear"] or args["all"]) and records[0]["data"]:
+        rows = records[0]["data"].get("items")
+        if isinstance(rows, list):
+            for row in rows:
+                if isinstance(row, dict) and row.get("itemId"):
+                    row.update(gear.labels(row, include_stats=True))
     if args["pvp"] or args["all"]:
         records.extend(client.pvp(name, realm))
     if spec or args["all"]:
@@ -393,7 +410,7 @@ def main():
     quick = commands.add_parser("lookup", help="Look up a name or HTTPS Armory profile URL")
     quick.add_argument("name")
     quick.add_argument("realm", nargs="?", help=f"Default: {DEFAULT_REALM}")
-    quick.add_argument("--gear", action="store_true", help="Show equipment IDs")
+    quick.add_argument("--gear", action="store_true", help="Show gear names, IDs and gem and enchant bonuses")
     quick.add_argument("--talents", action="store_true", help="Show talent strings")
     quick.add_argument("--json", action="store_true", help="Print full JSON instead of a readable profile")
     quick.add_argument("--stats", action="store_true", help="Character statistics")
@@ -431,6 +448,7 @@ def main():
             sub.add_argument("other_realm")
         elif command == "analyze":
             sub.add_argument("--resolve", action="store_true")
+            sub.set_defaults(include_stats=True)
         elif command == "readiness":
             sub.add_argument("--minimum-gs", type=int)
             sub.add_argument("--minimum-ilvl", type=float)

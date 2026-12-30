@@ -156,3 +156,22 @@
 ## Consolidated macOS CI
 
 - Moved all five Python versions into isolated environments on one ARM64 runner per CI invocation. Release preparation builds and uploads the macOS bundle on that same runner. Windows and Linux remain parallel. Updated the release guide. All workflow schemas, 41 unit tests, 22 integration tests, CLI help and whitespace checks passed. The 0.8.0 release candidate remains pinned to 148d3a5.
+
+- Pushed fdf25fb. [Hosted CI](https://github.com/scarliere/WarmaneWrapper/actions/runs/52698827532) passed all 12 jobs with all five Python versions on a single ARM64 Mac. Confirmed changes from 148d3a5 were confined to two workflows and two docs. Owner selected the new tested commit for release.
+
+## 0.8.0 release
+
+- Pushed annotated v0.8.0 and verified it resolves to fdf25fb. Verified production requires scarliere, started [publish run 52700452156](https://github.com/scarliere/WarmaneWrapper/actions/runs/52700452156) and removed the temporary publishing variable. Production requires separate owner approval.
+
+- All 16 pre-production jobs passed in 52700452156, including five Python versions and the bundle on one ARM64 Mac. Verified the wheel's Python files against the tag. Both [TestPyPI](https://test.pypi.org/project/warmane-wrapper/0.8.0/) downloads matched the GitHub artifact SHA-256 digests. Clean installation with all extras passed pip check, API, Discord and SDK imports, version and CLI shortcut checks. Confirmed only pypi is awaiting approval. Stopped before production publication and GitHub Release creation.
+
+## Equipment labels 0.9.0
+
+- Added a lazy offline catalog generated from WoWSims WotLK and two public Raiding dictionary reads. Verified 20,491 item names, 2,653 enchant labels and 767 gem codes including 188 effect IDs. Excluded three non-gem items. Added upstream license and packaging inputs.
+- Updated CLI, gear exports, analysis results, SDK properties and documentation. Retained IDs, raw snapshots and missing gem positions. Offline CLI and analysis tests passed.
+- Passed 43 unit and 23 integration tests, Ruff, mypy, CLI help, release notes and Twine strict checks. Verified both licenses and gear catalog packaging by checking WoWSims notices, existing distribution metadata and the data files. Verified all three checksums and resolved sample names from the installed wheel. No live character tests, push or publication.
+
+## 0.9.0 equipment bonuses
+
+Added offline gem and enchant descriptions to CLI gear, exports and analysis. SDK callers opt in with `include_stats=True`. Updated the example and guides. All 44 unit and 24 integration tests passed, including shared requests with different preferences. CLI help, mypy and targeted Ruff checks passed. No live character checks or activation calculations.
+Rebuilt the local wheel, source archive and Windows bundle. Verified checksums, strict Twine checks, bundle smoke tests and bonus lookup from a temporary wheel install. No publication.

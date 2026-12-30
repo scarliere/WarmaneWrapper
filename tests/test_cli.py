@@ -129,6 +129,43 @@ class CliTests(unittest.TestCase):
             self.assertEqual(self.invoke("serve")[0], 0)
             server.run.assert_called_once_with("app", host="127.0.0.1", port=8000, access_log=False)
 
+    def test_named_gear_and_export(self):
+        self.get.return_value = response(dict(
+            character=dict(name="Example", realm="Icecrown"), talents={},
+            items=[None, dict(itemId=51286, enchantId=3817, gemId1=3628, gemId3=3525),
+                   dict(itemId=999999, enchantId=999999, gemId2=999999)]))
+        code, output, _ = self.invoke("Example", "--gear")
+        self.assertEqual(code, 0)
+        for value in ("Sanctified Ahn'Kahar Blood Hunter's Headpiece (51286)",
+                      "Arcanum of Torment (3817)", "Relentless Earthsiege Diamond (3628)",
+                      "+50 Attack Power and +20 Critical Strike Rating",
+                      "When active: +21 Agility & 3% Increased Critical Damage",
+                      "Gem 3    Fractured Cardinal Ruby (3525)  |  +20 Armor Penetration Rating", "Item 999999", "ID 999999"):
+            self.assertIn(value, output)
+        self.get.assert_called_once()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "items.json"
+            code, out, _ = self.invoke("Example", "--gear", "--json", "--export", str(path))
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(out), json.loads(path.read_text()))
+        items = json.loads(out)[0]["data"]["items"]
+        self.assertIsNone(items[0])
+        self.assertEqual(items[1]["gemNames"], ["Relentless Earthsiege Diamond", None, "Fractured Cardinal Ruby"])
+        self.assertEqual(items[1]["enchantId"], 3817)
+        self.assertEqual(items[1]["enchantStats"], "+50 Attack Power and +20 Critical Strike Rating")
+        self.assertEqual(items[1]["gemStats"][1:], [None, "+20 Armor Penetration Rating"])
+        self.assertEqual(items[2]["gemStats"], [None, None, None])
+        self.assertIsNone(items[2]["enchantStats"])
+        self.assertIsNone(items[2]["itemName"])
+        self.assertNotIn("itemName", self.invoke("Example", "--json")[1])
+
+    def test_analyze_includes_bonuses(self):
+        self.get.return_value = response(dict(character=dict(name="Example", realm="Icecrown"),
+                                              talents={}, items=[dict(itemId=49623, enchantId=3604)]))
+        code, output, _ = self.invoke("analyze", "Example", "Icecrown")
+        self.assertEqual(code, 0)
+        self.assertIn("Use: +340 Haste Rating", json.loads(output)["equipment"][0]["enchantStats"])
+
     def test_profile(self):
         code, text, err = self.invoke("Example", "--gear", "--talents", module=True)
         self.assertEqual((code, err), (0, ""))

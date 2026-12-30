@@ -5,6 +5,8 @@ from urllib.parse import unquote, urlsplit
 
 from bs4 import BeautifulSoup
 
+from warmane_tools import gear
+
 
 def armory_pvp(page, name, realm):
     """Keep the labels and displayed values from the public profile."""
@@ -85,7 +87,7 @@ def guild_profile(html):
     return dict(title=soup.title.get_text(strip=True) if soup.title else None, members=members)
 
 
-def equipment(items, enchants=None, gems=None):
+def equipment(items, enchants=None, gems=None, *, include_stats=False):
     """Resolve only unambiguous reference IDs. Preserve unclassified enhancements."""
     by_enchant = {}
     for key, gem in (gems or {}).items():
@@ -106,20 +108,23 @@ def equipment(items, enchants=None, gems=None):
             sockets.append(dict(field=key, code=code, candidates=[
                 {"itemId": k, "name": gems[k].get("name")} for k in sorted(ids)]))
         enchant = item.get("enchantId")
+        names = gear.labels(item, include_stats=include_stats)
+        if enchants and str(enchant) in enchants:
+            names["enchantName"] = enchants[str(enchant)]
         result.append(dict(index=index, itemId=item["itemId"], enchantId=enchant,
-                           enchantName=(enchants or {}).get(str(enchant)), gems=sockets,
-                           transmogId=item.get("transmogId")))
+                           gems=sockets, transmogId=item.get("transmogId"), **names))
     return result
 
 
-def analyze(snapshot, enchants=None, gems=None):
+def analyze(snapshot, enchants=None, gems=None, *, include_stats=False):
     builds = {}
     for spec, entry in (snapshot.get("talents") or {}).items():
         if isinstance(entry, dict) and entry.get("talentString"):
             nodes = decode_talents(entry["talentString"])
             builds[spec] = dict(name=entry.get("name"), points=sum(n["rank"] for n in nodes), nodes=nodes)
     items = snapshot.get("items")
-    return dict(builds=builds, equipment=equipment(items, enchants, gems) if isinstance(items, list) else None)
+    gear_rows = equipment(items, enchants, gems, include_stats=include_stats) if isinstance(items, list) else None
+    return dict(builds=builds, equipment=gear_rows)
 
 
 def progression(data):

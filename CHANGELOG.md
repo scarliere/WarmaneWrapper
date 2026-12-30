@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.0]
+
+- Added offline item, enchant, gem and transmog labels to SDK equipment and equipment analysis.
+- Display known enchant and gem bonuses by default with `--gear`. SDK callers can opt in with `include_stats=True`.
+- Show names alongside IDs in the gear view and add labels to gear JSON and exports.
+
 ## [0.8.0]
 
 - Added character shortcuts for stats, achievements, PvP, UwU logs, history, tracking, comparisons and JSON exports.

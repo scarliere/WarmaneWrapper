@@ -18,7 +18,7 @@ warmane Cylarin
 | Try it | What you get |
 | --- | --- |
 | `warmane Cylarin Lordaeron` | Profile on another realm |
-| `warmane Cylarin --gear --talents` | Equipment and talent builds |
+| `warmane Cylarin --gear --talents` | Gear with enchant and gem bonuses, plus talent builds |
 | `warmane Cylarin --json` | Full records for scripts |
 | `warmane population` | Realm populations |
 
@@ -53,5 +53,7 @@ await self.load_extension("warmane.discord")
 Use `/character name:Cylarin` in Discord. [View the complete bot example](https://github.com/scarliere/WarmaneWrapper/blob/main/examples/discord_bot.py).
 
 ---
+
+[Gear data by WoWSims](https://github.com/wowsims/wotlk) and [Raiding](https://armory.raiding.site/api)
 
 [Python examples](https://github.com/scarliere/WarmaneWrapper/tree/main/examples) | [Local API & tracking](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/OPERATIONS.md) | [Documentation](https://github.com/scarliere/WarmaneWrapper/tree/main/docs) | [Contributing](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/CONTRIBUTING.md)

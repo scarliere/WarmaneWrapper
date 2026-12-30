@@ -8,6 +8,7 @@ Read [AGENTS.md](../AGENTS.md) first. Use this map to find the smallest relevant
 | Release preparation | [Runbook](RELEASE.md), [builder](../scripts/build_release.py), [workflows](../.github/workflows/) | [Version checks](../tests/test_release.py) |
 | CLI shortcuts and package version | [CLI](../warmane/core.py), [version](../warmane_tools/__init__.py) | [CLI tests](../tests/test_cli.py), [command reference](../commands.md) |
 | Add a character section | SECTIONS, Warmane.character and main in [core.py](../warmane/core.py) | [Upstream schemas](OPENAPI.yaml), [sample projections](SAMPLE_RESPONSES.md) |
+| Equipment labels | [Offline catalog](../warmane_tools/gear.py), [generator](../scripts/build_gear_catalog.py) | [Refresh instructions](CONTRIBUTING.md#gear-catalog) |
 | Change lookup dictionaries | REFERENCES and Warmane.reference | [Data gaps](DATA_GAPS.md) for ambiguous gem IDs |
 | Change a board or page | PAGES, BOARDS, Warmane.site, _Pages and [Collector](../scripts/all_possible_data/api_client.py) | [Collector comparison](DATA_COMPARISON.md) |
 | Change errors or caching | Failure, Warmane._fetch and Warmane._read | [Offline tests](../tests/test_warmane.py) and [cache evidence](RATE_LIMITS.md) |

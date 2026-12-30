@@ -28,7 +28,7 @@ def main():
         for package in ("warmane", "warmane_tools"):
             inputs.extend(str(p.relative_to(ROOT)) for p in (ROOT / package).glob("*.py"))
             inputs.append(f"{package}/py.typed")
-        inputs.append("LICENSE")
+        inputs.extend(["LICENSE", "LICENSE-WOWSIMS", "warmane_tools/gear.json.gz"])
         for filename in inputs:
             (source / filename).parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(ROOT / filename, source / filename)

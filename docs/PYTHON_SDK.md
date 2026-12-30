@@ -3,8 +3,8 @@
 Use Python 3.10 or newer. From a source checkout run `python -m pip install .`. From a release download the wheel and run the appropriate command for your project.
 
 ```text
-python -m pip install ./warmane_wrapper-0.8.0-py3-none-any.whl
-python -m pip install "./warmane_wrapper-0.8.0-py3-none-any.whl[discord]"
+python -m pip install ./warmane_wrapper-0.9.0-py3-none-any.whl
+python -m pip install "./warmane_wrapper-0.9.0-py3-none-any.whl[discord]"
 ```
 
 The second command adds discord.py. Pip installs dependencies into your Python environment. No API server, web login or Warmane credentials are needed. The standalone ZIP is for running the CLI and service. The package has not been published to PyPI.
@@ -75,7 +75,7 @@ All methods below are awaited. Use name then optional realm, preserving spelling
 | --- | --- |
 | get_characters(names, realm) | Ordered dictionary of distinct names, each mapped to Character or WarmaneError |
 | get_character(name, realm) | Character with name, realm, level, character_class, race, guild, gearscore, average_item_level, equipment, talents, updated_at, issues and raw snapshot |
-| get_equipment(name, realm) | Tuple of Equipment with array index, item_id, enchant_id, gem_ids and transmog_id. The index is provider order |
+| get_equipment(name, realm) | Tuple of Equipment with provider index, original IDs and offline names. See [equipment names](#equipment-names) |
 | get_talents(name, realm) | Mapping of spec IDs to TalentBuild with name, talent_string, ranks and points. Ranks retain zero positions |
 | get_progression(name, realm) | Progression with available, complete, achievements, updated_at and issues. Use this for coverage-sensitive decisions |
 | get_achievements(name, realm) | Tuple of deduplicated Achievement records, including unearned rows when supplied. Filter on earned is True |
@@ -132,3 +132,28 @@ logger.setLevel(logging.DEBUG)
 ```
 
 Elapsed time includes queueing and pacing. The outcome is ok, cancelled or an exception class. A corrupt SQLite database raises WarmaneError. Preserve the original file for recovery because it may also contain tracked history. A busy database can block storage operations up to ten seconds independently of the HTTP timeout.
+
+## Equipment names
+
+From 0.9.0, both `player.equipment` and `await client.get_equipment(name)` expose these read-only properties. The original IDs and raw snapshot are unchanged.
+
+| ID | Display label |
+| --- | --- |
+| `item_id` | `item_name` |
+| `enchant_id` | `enchant_name` (may be an effect description) |
+| `gem_ids` | `gem_names` in the same order, including missing positions |
+| `transmog_id` | `transmog_name` |
+
+```python
+for item in await client.get_equipment("Cylarin", include_stats=True):
+    print(item.item_name or item.item_id)
+    if item.enchant_id:
+        print(item.enchant_name or item.enchant_id, item.enchant_stats or "")
+    for gem_id, name, bonus in zip(item.gem_ids, item.gem_names, item.gem_stats or ()):
+        if gem_id:
+            print(name or gem_id, bonus or "")
+```
+
+The English Wrath catalog loads once on first use without a network call. Unknown labels return None. Pass `include_stats=True` to `get_equipment`, `get_character` or `get_characters` for `enchant_stats` and socket-aligned `gem_stats`. Both default to `None`. Missing or unknown bonuses stay `None`. Descriptions explain conditional effects without checking activation. `dataclasses.asdict` includes the two stat fields and omits computed names.
+
+The synchronous `Warmane.character()` keeps provider data. Use `Warmane.analyze(name, realm, include_stats=True)` for labeled equipment. Labels are reference matches, not confirmation of socket eligibility or a custom server item's identity. See [catalog sources](CONTRIBUTING.md#gear-catalog).

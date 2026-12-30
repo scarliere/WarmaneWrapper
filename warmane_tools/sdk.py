@@ -201,11 +201,14 @@ class WarmaneClient:
 
         return await self._read(RAIDING, path, parse)
 
-    async def get_character(self, name: str, realm: str | None = None) -> Character:
-        return await self._section(name, realm, "snapshot")
+    async def get_character(self, name: str, realm: str | None = None, *,
+                            include_stats: bool = False) -> Character:
+        player = await self._section(name, realm, "snapshot")
+        # Enrich after the shared read so concurrent callers can request different views.
+        return await asyncio.to_thread(player.with_equipment_stats) if include_stats else player
 
-    async def get_characters(self, names: Iterable[str], realm: str | None = None
-                             ) -> dict[str, Character | WarmaneError]:
+    async def get_characters(self, names: Iterable[str], realm: str | None = None, *,
+                             include_stats: bool = False) -> dict[str, Character | WarmaneError]:
         """Look up distinct names in order, retaining individual failures."""
         if isinstance(names, str):
             raise ValueError("Pass an iterable of names, not a single name")
@@ -217,7 +220,8 @@ class WarmaneClient:
         size = self._max_queue + 1
         for offset in range(0, len(unique), size):
             batch = unique[offset:offset + size]
-            values = await asyncio.gather(*(self.get_character(n, realm) for n in batch),
+            values = await asyncio.gather(*(self.get_character(n, realm, include_stats=include_stats)
+                                            for n in batch),
                                           return_exceptions=True)
             for name, value in zip(batch, values):
                 if isinstance(value, BaseException) and not isinstance(value, WarmaneError):
@@ -225,8 +229,9 @@ class WarmaneClient:
                 results[name] = value
         return results
 
-    async def get_equipment(self, name: str, realm: str | None = None) -> tuple[Equipment, ...]:
-        items = (await self.get_character(name, realm)).equipment
+    async def get_equipment(self, name: str, realm: str | None = None, *,
+                            include_stats: bool = False) -> tuple[Equipment, ...]:
+        items = (await self.get_character(name, realm, include_stats=include_stats)).equipment
         if items is None:
             raise DataUnavailable("Equipment missing from snapshot")
         return items
@@ -294,7 +299,7 @@ class _PopulationReader(Collector):
         self.errors = issues
 
 
-async def get_character(name: str, realm: str = DEFAULT_REALM) -> Character:
+async def get_character(name: str, realm: str = DEFAULT_REALM, *, include_stats: bool = False) -> Character:
     """Look up one character and close the client. Reuse WarmaneClient for a bot."""
     async with WarmaneClient(realm=realm) as client:
-        return await client.get_character(name)
+        return await client.get_character(name, include_stats=include_stats)

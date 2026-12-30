@@ -2,7 +2,7 @@
 
 [Profiles](#profiles) | [Character data](#character-data) | [Analysis](#analysis) | [Realms](#realms) | [Rankings](#rankings) | [Local tools](#local-tools) | [Discord](#discord)
 
-**Version 0.8.0** | New shortcuts are marked **0.8**. For these before publication, run `python -m pip install .` in the repository root. The published 0.7.0 package supports the other commands.
+**Version 0.9.0** | For the latest changes before publication, run `python -m pip install .` in the repository root.
 
 Install the published version with `python -m pip install warmane-wrapper`. Use `python -m warmane` if the shell can't find `warmane`. Run `warmane --version` to check the installed version.
 
@@ -19,9 +19,11 @@ Quick lookups default to **Icecrown**. A profile URL supplies its own realm. For
 
 | Add to `warmane NAME [REALM]` | Result |
 | --- | --- |
-| `--gear` | Equipment, enchant and gem IDs |
+| `--gear` | Item, enchant and gem names with IDs and known bonuses. Unrecognized IDs stay visible |
 | `--talents` | Build names, points and talent strings |
 | `--json` | Full records for scripts, including any separate performance summary |
+
+Starting in 0.9, `--gear` looks up English names offline. Add `--json` or `--export FILE` to include `itemName`, `enchantName`, `gemNames`, `transmogName`, `enchantStats` and `gemStats` alongside the original IDs. `--all` includes them too. A null label means the ID is absent or unresolved. Bonuses describe effects, including conditional ones. The CLI does not check meta gem activation or calculate totals. Plain `--json` preserves the provider fields.
 
 ### Character shortcuts
 

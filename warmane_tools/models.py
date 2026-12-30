@@ -1,8 +1,8 @@
 """Typed public SDK results and provider payload conversion."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
-from warmane_tools import analysis
+from warmane_tools import analysis, gear
 
 
 @dataclass(frozen=True, slots=True)
@@ -12,6 +12,29 @@ class Equipment:
     enchant_id: int | None
     gem_ids: tuple[int | None, ...]
     transmog_id: int | None
+    enchant_stats: str | None = None
+    gem_stats: tuple[str | None, ...] | None = None
+
+    def with_stats(self) -> "Equipment":
+        """Return a copy with offline bonus descriptions aligned to gem_ids."""
+        return replace(self, enchant_stats=gear.label("enchantStats", self.enchant_id),
+                       gem_stats=tuple(gear.label("gemStats", code) for code in self.gem_ids))
+
+    @property
+    def item_name(self) -> str | None:
+        return gear.label("items", self.item_id)
+
+    @property
+    def enchant_name(self) -> str | None:
+        return gear.label("enchants", self.enchant_id)
+
+    @property
+    def gem_names(self) -> tuple[str | None, ...]:
+        return tuple(gear.label("gems", code) for code in self.gem_ids)
+
+    @property
+    def transmog_name(self) -> str | None:
+        return gear.label("items", self.transmog_id)
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +63,11 @@ class Character:
     updated_at: str | None
     issues: tuple[str, ...]
     raw: dict[str, Any]
+
+    def with_equipment_stats(self) -> "Character":
+        if not self.equipment:
+            return self
+        return replace(self, equipment=tuple(item.with_stats() for item in self.equipment))
 
 
 @dataclass(frozen=True, slots=True)

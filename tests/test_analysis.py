@@ -51,6 +51,12 @@ class AnalysisTests(unittest.TestCase):
         self.assertRaises(ValueError, analysis.armory_talents, html.replace("2/5","1/5"))
         self.assertEqual(analysis.decode_talents("003")[2], {"position":3, "rank":3})
 
+    def test_catalog_filters_non_gems(self):
+        item, = analysis.equipment([dict(itemId=49623, enchantId=2649, gemId1=41386, gemId2=2787)])
+        self.assertEqual(item["itemName"], "Shadowmourne")
+        self.assertEqual(item["enchantName"], "+12 Stamina")
+        self.assertEqual(item["gemNames"], [None, None, None])
+
     def test_equipment(self):
         gear = analysis.equipment([{"itemId":2,"gemId1":7,"enchantId":3}],
             {"3":"Test"}, {"7":{"name":"X"},"8":{"name":"Y","enchant_id":7}})

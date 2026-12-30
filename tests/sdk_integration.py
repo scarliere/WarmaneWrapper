@@ -185,6 +185,34 @@ class SDKTests(unittest.IsolatedAsyncioTestCase):
         self.get = request.start()
         self.addCleanup(request.stop)
 
+    async def test_gear_names_preserve_ids_and_raw_snapshot(self):
+        row = dict(itemId=49623, enchantId=3789, gemId1=40117, gemId3=3525, transmogId=50730)
+        self.get.return_value = httpx.Response(200, json=dict(SNAPSHOT, items=[row]))
+        player = await self.client.get_character("Example")
+        item, = await self.client.get_equipment("Example")
+        self.assertEqual(player.equipment[0], item)
+        self.assertEqual(item.item_name, "Shadowmourne")
+        self.assertEqual(item.enchant_name, "Berserking")
+        self.assertEqual(item.gem_names, ("Fractured Cardinal Ruby", None, "Fractured Cardinal Ruby"))
+        self.assertEqual(item.gem_ids, (40117, None, 3525))
+        self.assertEqual(item.transmog_name, "Glorenzelg, High-Blade of the Silver Hand")
+        self.assertEqual(player.raw["items"], [row])
+        self.get.assert_awaited_once()
+
+    async def test_equipment_stats_are_per_caller(self):
+        row = dict(itemId=49623, enchantId=3789, gemId1=40117, gemId3=3525)
+        self.get.return_value = httpx.Response(200, json=dict(SNAPSHOT, items=[row]))
+        plain, enriched = await asyncio.gather(
+            self.client.get_character("Example"), self.client.get_equipment("Example", include_stats=True))
+        self.assertIsNone(plain.equipment[0].gem_stats)
+        self.assertIsNone(plain.equipment[0].enchant_stats)
+        self.assertEqual(enriched[0].gem_stats, ("+20 Armor Penetration Rating", None, "+20 Armor Penetration Rating"))
+        self.assertIn("Chance on hit: +400 Attack Power", enriched[0].enchant_stats)
+        bulk = await self.client.get_characters(["Example"], include_stats=True)
+        self.assertEqual(bulk["Example"].equipment, enriched)
+        self.assertEqual(bulk["Example"].raw["items"], [row])
+        self.get.assert_awaited_once()
+
     async def test_typed_helpers_and_cache(self):
         self.get.return_value = httpx.Response(200, json=SNAPSHOT)
         player = await self.client.get_character(**KEY)

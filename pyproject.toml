@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "warmane-wrapper"
 dynamic = ["version"]
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "LICENSE-WOWSIMS"]
 description = "Read-only public Warmane data and local progression tools"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -35,4 +35,4 @@ version = {attr = "warmane_tools.__version__"}
 
 [tool.setuptools.package-data]
 warmane = ["py.typed"]
-warmane_tools = ["py.typed"]
+warmane_tools = ["py.typed", "gear.json.gz"]
