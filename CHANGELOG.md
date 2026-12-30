@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0]
+
+- Added character shortcuts for stats, achievements, PvP, UwU logs, history, tracking, comparisons and JSON exports.
+- Added online counts, realm listings, response cache management and local API startup.
+
 ## [0.7.0]
 
 - Licensed the wrapper under MIT.

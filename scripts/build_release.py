@@ -41,14 +41,7 @@ def main():
         app = work / name
         pip("install", "--target", str(app), "--no-compile", "--only-binary=:all:",
             "--ignore-installed", f"{wheel}[api]")
-        (app / "__main__.py").write_text(
-            "import sys\n"
-            "if sys.argv[1:] == ['serve']:\n"
-            "    import uvicorn\n"
-            "    uvicorn.run('warmane_tools.api:app', host='127.0.0.1', port=8000, access_log=False)\n"
-            "else:\n"
-            "    from warmane import main\n"
-            "    sys.exit(main())\n", encoding="utf-8")
+        shutil.copyfile(source / "warmane" / "__main__.py", app / "__main__.py")
         guide = (ROOT / "docs" / "OPERATIONS.md").read_text(encoding="utf-8")
         (app / "README.md").write_text(
             f"# Warmane Wrapper {version}\n\nExtract the entire archive. Use "

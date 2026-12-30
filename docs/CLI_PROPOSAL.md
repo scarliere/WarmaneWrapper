@@ -19,6 +19,6 @@ Use `warmane lookup site` for a name that matches a command. The explicit `warma
 
 Exit codes are 0 for success, 1 for partial or failed data, and 2 for argument errors. Readable mode sends issues to stderr. JSON mode retains issues in each record.
 
-## Future options
+## More commands
 
-The proposed `--achievements`, `--logs` and `--all` shortcuts remain outside this release. Use `warmane character NAME REALM --sections progression` or `warmane uwu NAME REALM SPEC` for those separate sources.
+See the [complete command reference](../commands.md) for stats, progression, logs, PvP, comparisons, local history and exports in 0.8.0.

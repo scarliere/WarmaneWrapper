@@ -6,7 +6,7 @@ Start with [the async SDK](PYTHON_SDK.md), the [Discord example](../examples/dis
 
 [Release and migration guide](RELEASE.md) | [Examples](../examples/) | [Changelog](../CHANGELOG.md) | [Security](../SECURITY.md)
 
-[CLI quick lookup](CLI_PROPOSAL.md) covers direct character names, Armory URLs and readable terminal output.
+[All commands](../commands.md) | [CLI quick lookup](CLI_PROPOSAL.md)
 
 ## Running code and design
 

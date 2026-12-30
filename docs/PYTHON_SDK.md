@@ -3,8 +3,8 @@
 Use Python 3.10 or newer. From a source checkout run `python -m pip install .`. From a release download the wheel and run the appropriate command for your project.
 
 ```text
-python -m pip install ./warmane_wrapper-0.7.0-py3-none-any.whl
-python -m pip install "./warmane_wrapper-0.7.0-py3-none-any.whl[discord]"
+python -m pip install ./warmane_wrapper-0.8.0-py3-none-any.whl
+python -m pip install "./warmane_wrapper-0.8.0-py3-none-any.whl[discord]"
 ```
 
 The second command adds discord.py. Pip installs dependencies into your Python environment. No API server, web login or Warmane credentials are needed. The standalone ZIP is for running the CLI and service. The package has not been published to PyPI.

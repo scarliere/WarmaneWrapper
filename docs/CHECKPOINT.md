@@ -145,3 +145,10 @@
 ## README refresh
 
 - Verified PyPI 0.7.0 metadata hashes match both release artifacts. Simplified the README around pip installation, CLI, Python and Discord. Verified eight repository links, mocked CLI and Python examples, CLI help, 33 unit tests and 22 integration tests. No live provider requests.
+
+## CLI reference and shortcuts
+
+- Added commands.md and linked it from the end of Quick start. Checked the 0.7.0 inventory against the parser, including optional filters and explicit forms.
+
+- Implemented all 15 proposed shortcuts for 0.8.0 and documented the new flags and commands. Public Armory PvP summaries validate the active profile link. Verified the two PvP labels and profile selectors on three archived WarmaneAPI fixtures. Used no live Warmane or UwU requests. Online is a realm-wide population total. Cache clear retains recorded history and pacing. Export uses exclusive file creation.
+- Passed 41 unit and 22 integration tests on Windows, CLI help, Ruff, mypy, SemVer changelog validation, Twine strict, reference link and flag coverage checks. Built and verified the wheel, source archive and Windows CPython 3.14 bundle with SHA-256 sidecars. Checked the installed wheel and a local serve OpenAPI response. No remote push or publication of 0.8.0.

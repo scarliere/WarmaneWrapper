@@ -6,6 +6,24 @@ from urllib.parse import unquote, urlsplit
 from bs4 import BeautifulSoup
 
 
+def armory_pvp(page, name, realm):
+    """Keep the labels and displayed values from the public profile."""
+    link = page.select_one('a.active[href$="/profile"]')
+    if not link or unquote(urlsplit(link["href"]).path).casefold() != f"/character/{name}/{realm}/profile".casefold():
+        raise ValueError("Unexpected Armory profile")
+    summary = page.select_one("#character-profile .pvpbasic")
+    if summary is None:
+        return None
+    fields = {}
+    for row in summary.select(".text"):
+        label = " ".join(s.strip() for s in row.find_all(string=True, recursive=False) if s.strip())
+        value = row.select_one(".value")
+        if not label or label in fields or value is None or not value.get_text(strip=True):
+            raise ValueError("Invalid PvP summary")
+        fields[label] = value.get_text(" ", strip=True)
+    return fields
+
+
 def decode_talents(encoded):
     """Return ranks by one-based provider position, preserving zero ranks."""
     if not isinstance(encoded, str) or not re.fullmatch(r"[0-9]{1,512}", encoded):

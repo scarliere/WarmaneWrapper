@@ -6,7 +6,7 @@ Read [AGENTS.md](../AGENTS.md) first. Use this map to find the smallest relevant
 | --- | --- | --- |
 | Async models and methods | [SDK](../warmane_tools/sdk.py), [models](../warmane_tools/models.py) and [exports](../warmane/__init__.py) | [SDK integration tests](../tests/sdk_integration.py) |
 | Release preparation | [Runbook](RELEASE.md), [builder](../scripts/build_release.py), [workflows](../.github/workflows/) | [Version checks](../tests/test_release.py) |
-| CLI shortcuts and package version | [CLI](../warmane/core.py), [version](../warmane_tools/__init__.py) | [CLI tests](../tests/test_cli.py), [guide](CLI_PROPOSAL.md) |
+| CLI shortcuts and package version | [CLI](../warmane/core.py), [version](../warmane_tools/__init__.py) | [CLI tests](../tests/test_cli.py), [command reference](../commands.md) |
 | Add a character section | SECTIONS, Warmane.character and main in [core.py](../warmane/core.py) | [Upstream schemas](OPENAPI.yaml), [sample projections](SAMPLE_RESPONSES.md) |
 | Change lookup dictionaries | REFERENCES and Warmane.reference | [Data gaps](DATA_GAPS.md) for ambiguous gem IDs |
 | Change a board or page | PAGES, BOARDS, Warmane.site, _Pages and [Collector](../scripts/all_possible_data/api_client.py) | [Collector comparison](DATA_COMPARISON.md) |

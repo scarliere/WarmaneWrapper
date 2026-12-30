@@ -47,6 +47,16 @@ class Store:
         return self.db.execute("SELECT observed,body FROM cache WHERE url=? AND expires>?",
                                (url, time.time())).fetchone()
 
+    def cache_info(self):
+        count, fresh, size = self.db.execute(
+            "SELECT count(*), count(CASE WHEN expires > ? THEN 1 END), coalesce(sum(length(body)),0) FROM cache",
+            (time.time(),)).fetchone()
+        return dict(entries=count, fresh=fresh, expired=count - fresh, bytes=size)
+
+    def clear_cache(self):
+        with self.db:
+            return self.db.execute("DELETE FROM cache").rowcount
+
     def save(self, pending):
         if not pending:
             return

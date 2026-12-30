@@ -15,7 +15,7 @@ from warmane_tools.sdk import DEFAULT_REALM
 from warmane_tools.store import Store
 from warmane_tools import __version__, analysis
 
-from scripts.all_possible_data.api_client import WEB, Client as Collector
+from scripts.all_possible_data.api_client import ARM, WEB, Client as Collector
 
 from warmane_tools.provider import RAIDING, SECTIONS, UWU, Failure, Request, segment, validate_character, validate_uwu
 
@@ -146,6 +146,17 @@ class Warmane:
                         records.append(dict(record, resource="performance.summary", data=rank,
                                             status="ok", issues=[], sourceUpdatedAt=rank.get("updatedAt")))
         return records
+
+    def pvp(self, name, realm):
+        path = f"character/{segment(name)}/{segment(realm)}/profile"
+
+        def load(pages):
+            summary = analysis.armory_pvp(pages.get(path, ARM), name, realm)
+            if summary is None:
+                pages.errors.append("No public PvP summary on this Armory profile")
+            return summary
+
+        return [self._read("character.pvp", dict(name=name, realm=realm), "armory", load)]
 
     def uwu(self, name, realm, spec):
         if str(spec) not in ("1", "2", "3"):
@@ -324,9 +335,59 @@ def _profile(record, gear, talents):
     return int(record["status"] != "ok")
 
 
+def _lookup(client, name, realm, args):
+    segment(name)
+    segment(realm)
+    if args["history"] or args["compare"] is not None:
+        if any(args[k] for k in ("gear", "talents", "stats", "progression", "pvp", "logs", "track", "all")):
+            raise ValueError("History and comparison cannot be combined with profile options")
+        if args["history"]:
+            return client.history(name, realm)
+        return client.compare(name, realm, args["compare"], realm)
+
+    sections = []
+    spec = args["logs"]
+    if args["all"]:
+        sections = list(SECTIONS)
+    else:
+        if args["stats"]:
+            sections.append("stats")
+        if args["progression"]:
+            sections.append("progression")
+        if (args["gear"] or args["talents"] or args["track"] or spec == "auto"
+                or not (sections or args["pvp"] or spec)):
+            sections.insert(0, "snapshot")
+    records = client.character(name, realm, sections, track=args["track"]) if sections else []
+    if args["pvp"] or args["all"]:
+        records.extend(client.pvp(name, realm))
+    if spec or args["all"]:
+        if spec in (None, "auto"):
+            rank = next((r["data"] for r in records if r["resource"] == "performance.summary"), {})
+            spec = str(rank.get("specId"))
+        if spec in ("1", "2", "3"):
+            records.extend(client.uwu(name, realm, spec))
+        else:
+            records.append(dict(resource="performance.encounter", key=dict(name=name, realm=realm),
+                                source="uwu", status="unavailable", evidence=None, data=None,
+                                observedAt=None, sourceUpdatedAt=None,
+                                issues=["No UwU spec reported. Supply --logs 1, 2 or 3."]))
+    return records
+
+
+def _serve():
+    try:
+        import uvicorn
+        from warmane_tools.api import app
+    except ImportError:
+        print('Install the API with python -m pip install "warmane-wrapper[api]"', file=sys.stderr)
+        return 1
+    uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
-        epilog="Quick lookup: %(prog)s NAME [REALM] [--gear] [--talents] [--json]")
+        epilog="Quick lookup: %(prog)s NAME [REALM] [OPTIONS]. See %(prog)s lookup --help for all flags.")
     parser.add_argument("--version", action="version", version=f"warmane {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     quick = commands.add_parser("lookup", help="Look up a name or HTTPS Armory profile URL")
@@ -334,7 +395,25 @@ def main():
     quick.add_argument("realm", nargs="?", help=f"Default: {DEFAULT_REALM}")
     quick.add_argument("--gear", action="store_true", help="Show equipment IDs")
     quick.add_argument("--talents", action="store_true", help="Show talent strings")
-    quick.add_argument("--json", action="store_true", help="Return complete snapshot records")
+    quick.add_argument("--json", action="store_true", help="Print full JSON instead of a readable profile")
+    quick.add_argument("--stats", action="store_true", help="Character statistics")
+    quick.add_argument("--achievements", "--progression", dest="progression", action="store_true",
+                       help="Raid progression and achievement coverage")
+    quick.add_argument("--logs", nargs="?", const="auto", choices=("1", "2", "3", "auto"),
+                       help="UwU encounter summaries, using the reported spec by default")
+    quick.add_argument("--pvp", action="store_true", help="Public Armory PvP summary")
+    quick.add_argument("--all", action="store_true", help="All character sections, PvP and UwU logs")
+    quick.add_argument("--track", action="store_true", help="Save snapshot and any selected progression locally")
+    mode = quick.add_mutually_exclusive_group()
+    mode.add_argument("--history", action="store_true", help="Read local tracking history")
+    mode.add_argument("--compare", metavar="OTHER", help="Compare another character on this realm")
+    quick.add_argument("--export", type=Path, metavar="FILE", help="Save JSON to a new file")
+    commands.add_parser("population", help="Full realm population records")
+    commands.add_parser("online", help="Total players online")
+    commands.add_parser("realms", help="Realm names and online counts")
+    cache = commands.add_parser("cache", help="Inspect or clear cached responses")
+    cache.add_argument("action", choices=("info", "clear"))
+    commands.add_parser("serve", help="Start the optional API on localhost")
     char = commands.add_parser("character")
     char.add_argument("name")
     char.add_argument("realm")
@@ -363,12 +442,12 @@ def main():
     site.add_argument("page", choices=[*PAGES, *BOARDS])
     site.add_argument("filters", nargs="*")
     argv = sys.argv[1:]
-    if argv and argv[0] == "population":
-        argv.insert(0, "site")
     if argv and not argv[0].startswith("-") and argv[0] not in commands.choices:
         argv.insert(0, "lookup")
     args = vars(parser.parse_args(argv))
     command = args.pop("command")
+    if command == "serve":
+        return _serve()
     try:
         if command == "lookup":
             name, realm = args["name"], args["realm"]
@@ -377,9 +456,17 @@ def main():
                 if not match or realm is not None:
                     parser.error("Expected a single HTTPS Warmane Armory profile URL")
                 name, realm = match.groups()
+            target = args["export"]
+            if target and target.exists():
+                parser.error("Export destination already exists")
             with Warmane() as client:
-                records = client.character(name, DEFAULT_REALM if realm is None else realm)
-            if not args["json"]:
+                records = _lookup(client, name, DEFAULT_REALM if realm is None else realm, args)
+            if target:
+                with target.open("x", encoding="utf8") as output:
+                    json.dump(records, output, allow_nan=False, indent=2)
+                    output.write("\n")
+            if not any(args[k] for k in ("json", "all", "stats", "progression", "pvp", "logs",
+                                          "compare", "history")):
                 return _profile(records[0], args["gear"], args["talents"])
         elif command == "inspect":
             reader = {"talents":analysis.armory_talents, "guild":analysis.guild_profile,
@@ -387,7 +474,15 @@ def main():
             records = {"data": reader(args["file"].read_text(encoding="utf-8-sig"))}
         else:
             with Warmane() as client:
-                if command == "site":
+                if command == "cache":
+                    records = (client.store.cache_info() if args["action"] == "info"
+                               else {"cleared": client.store.clear_cache()})
+                elif command in ("population", "online", "realms"):
+                    records = client.site("population")
+                    if command != "population" and records[0]["status"] == "ok":
+                        data = records[0]["data"]
+                        records = {"online": data["total"]} if command == "online" else {"realms": data["realms"]}
+                elif command == "site":
                     records = client.site(args["page"], *args["filters"])
                 else:
                     records = getattr(client, command)(**args)

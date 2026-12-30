@@ -24,6 +24,8 @@ warmane Cylarin
 
 If your shell can't find `warmane`, use `python -m warmane` with the same arguments.
 
+[View all commands and options](https://github.com/scarliere/WarmaneWrapper/blob/main/commands.md)
+
 ## Python
 
 ```python
@@ -52,4 +54,4 @@ Use `/character name:Cylarin` in Discord. [View the complete bot example](https:
 
 ---
 
-[CLI guide](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/CLI_PROPOSAL.md) | [Python examples](https://github.com/scarliere/WarmaneWrapper/tree/main/examples) | [Local API & tracking](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/OPERATIONS.md) | [Documentation](https://github.com/scarliere/WarmaneWrapper/tree/main/docs) | [Contributing](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/CONTRIBUTING.md)
+[Python examples](https://github.com/scarliere/WarmaneWrapper/tree/main/examples) | [Local API & tracking](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/OPERATIONS.md) | [Documentation](https://github.com/scarliere/WarmaneWrapper/tree/main/docs) | [Contributing](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/CONTRIBUTING.md)

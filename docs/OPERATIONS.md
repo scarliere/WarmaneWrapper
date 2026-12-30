@@ -14,6 +14,8 @@ Install from the repository root in a Python 3.10+ virtual environment. Use `pyt
 
 ## Public reads
 
+See [all commands](../commands.md) for 0.8.0 shortcuts, response cache management and the local `warmane serve` command.
+
 Run `warmane Cylarin` for a readable Icecrown profile. Supply a second argument for another realm. Add `--gear` and/or `--talents` for details from the same snapshot. Use `--json` for the complete records or `--version` for the installed version. In the extracted bundle use `python -I -S . Cylarin`.
 
 ```powershell
