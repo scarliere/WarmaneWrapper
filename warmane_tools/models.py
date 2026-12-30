@@ -6,6 +6,33 @@ from warmane_tools import analysis, gear
 
 
 @dataclass(frozen=True, slots=True)
+class GuildMember:
+    name: str
+    realm: str
+    rank: str | None
+    race: str | None
+    character_class: str | None
+    faction: str | None
+    level: int | None
+    achievement_points: int | None
+    professions: tuple[str, ...] | None
+
+
+@dataclass(frozen=True, slots=True)
+class Guild:
+    name: str
+    realm: str
+    title: str | None
+    faction: str | None
+    member_count: int
+    pve_points: int | None
+    guild_master: str | None
+    rank_counts: dict[str, int]
+    members: tuple[GuildMember, ...]
+    complete: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Equipment:
     index: int
     item_id: int

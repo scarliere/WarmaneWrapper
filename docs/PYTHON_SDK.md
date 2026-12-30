@@ -3,8 +3,8 @@
 Use Python 3.10 or newer. From a source checkout run `python -m pip install .`. From a release download the wheel and run the appropriate command for your project.
 
 ```text
-python -m pip install ./warmane_wrapper-0.9.0-py3-none-any.whl
-python -m pip install "./warmane_wrapper-0.9.0-py3-none-any.whl[discord]"
+python -m pip install ./warmane_wrapper-0.10.0-py3-none-any.whl
+python -m pip install "./warmane_wrapper-0.10.0-py3-none-any.whl[discord]"
 ```
 
 The second command adds discord.py. Pip installs dependencies into your Python environment. No API server, web login or Warmane credentials are needed. The standalone ZIP is for running the CLI and service. The package has not been published to PyPI.
@@ -73,6 +73,8 @@ All methods below are awaited. Use name then optional realm, preserving spelling
 
 | Method | Result |
 | --- | --- |
+| get_guild(name, realm) | [Guild summary and visible members](#guilds) |
+| get_guild_roster(name, realm) | Tuple of GuildMember objects when counts match |
 | get_characters(names, realm) | Ordered dictionary of distinct names, each mapped to Character or WarmaneError |
 | get_character(name, realm) | Character with name, realm, level, character_class, race, guild, gearscore, average_item_level, equipment, talents, updated_at, issues and raw snapshot |
 | get_equipment(name, realm) | Tuple of Equipment with provider index, original IDs and offline names. See [equipment names](#equipment-names) |
@@ -86,6 +88,33 @@ All methods below are awaited. Use name then optional realm, preserving spelling
 | compare_characters(name1, name2, realm, other_realm=None) | Dictionary with left and right Character objects plus differences measured from left to right |
 
 Use player.equipment and player.talents when you already have a profile. A missing section is None. A known empty section is an empty collection. The shortcut methods raise DataUnavailable for absent sections. Provider caches can be old. updated_at reflects the source time. Never infer active specialization, character ownership or login time from these fields.
+
+## Guilds
+
+Pass the guild name and optionally the realm. The client defaults to Icecrown.
+
+```python
+import asyncio
+from warmane import WarmaneClient
+
+async def main():
+    async with WarmaneClient() as client:
+        guild = await client.get_guild("SNSD")
+        print(guild.name, guild.realm, guild.faction, guild.pve_points)
+        print(guild.guild_master, guild.rank_counts)
+        if not guild.complete:
+            print("Visible members", len(guild.members), "of", guild.member_count)
+        for member in guild.members:
+            print(member.name, member.character_class, member.level, member.rank)
+
+asyncio.run(main())
+```
+
+For members alone use `members = await client.get_guild_roster("SNSD")`. It raises `DataUnavailable` if the visible count differs from the listed total. Both methods use the same cached public summary. No individual character requests are made.
+
+Each `GuildMember` also has `realm`, `race`, `faction`, `achievement_points` and `professions`. Missing fields are `None`. A blank professions cell gives an empty tuple. Rank counts describe visible characters. The Guild Master field uses the displayed Guild Master rank.
+
+For synchronous JSON-ready records use `client.roster("SNSD")` inside `with Warmane() as client:`. The existing `client.guild(name, realm)` reads local tracking history.
 
 ## Error handling and pacing
 

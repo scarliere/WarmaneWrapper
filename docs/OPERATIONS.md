@@ -41,7 +41,7 @@ warmane history First Icecrown
 warmane guild "Example Guild" Icecrown
 ```
 
-Repeat tracking when a new observation is wanted. There is no scheduler or historical backfill. A cache hit retains its retrieval time. First-observed achievements may have been earned much earlier. Gear changes reflect the observed profiles and can include normal loadout switches. The guild view selects the latest tracked snapshot per character. Membership can be stale and the view is incomplete. Personal awards can predate membership.
+Repeat tracking when a new observation is wanted. There is no scheduler or historical backfill. A cache hit retains its retrieval time. First-observed achievements may have been earned much earlier. Gear changes reflect the observed profiles and can include normal loadout switches. The local guild view selects the latest tracked snapshot per character. Membership can be stale and the view is incomplete. Personal awards can predate membership.
 
 The default file is ~/.warmane-wrapper/state.sqlite3. All clients using the same local file share request limits and cached responses. Use Warmane(":memory:") for isolated tests only. Up to 128 validated responses are cached. Expired entries are pruned on subsequent cache writes. Private and no-store responses are excluded from history. Opt-in observations remain until removed. For a clean history, stop clients, back up the database and delete only the observations rows using SQLite. Keep limits intact. Do not publish the database or player exports.
 
@@ -76,6 +76,6 @@ warmane inspect guild saved-guild.html
 warmane inspect lockouts lockouts.txt
 ```
 
-Use already available permitted public pages only. Talent HTML supplies spell IDs, tiers, columns, rank limits and build totals. The guild reader lists visible profile links and ranks. Neither operation contacts Armory.
+Use already available permitted public pages only. Talent HTML supplies spell IDs, tiers, columns, rank limits and build totals. The guild reader parses the summary, rank counts and visible member fields. Use [roster](../commands.md#guilds) for a public lookup. Neither operation contacts Armory.
 
 For Wrath 3.3.5, copy [WarmaneLocks](../addon/WarmaneLocks/) into Interface/AddOns and enable it. Run /wwlocks in game, copy the selected text into a UTF-8 lockouts.txt file and run the local import. The addon uses [GetSavedInstanceInfo](https://warcraft.wiki.gg/wiki/GetSavedInstanceInfo) after the instance update event. It exports only active raid name, mode, size and reset time. No account credentials, player name or instance lock IDs are exported. The WW1 tab-separated format stays local. The reset epoch depends on the game client's clock. In-game testing remains outstanding.

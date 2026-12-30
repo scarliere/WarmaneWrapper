@@ -5,6 +5,7 @@ import runpy
 import tempfile
 from pathlib import Path
 import unittest
+from tests.test_analysis import GUILD_HTML
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
@@ -20,6 +21,24 @@ class CliTests(unittest.TestCase):
         self.get.return_value = response(dict(
             character=dict(name="Example", realm="Icecrown", level=80, gearScore=5000),
             items=[dict(itemId=42)], talents=dict(spec1=dict(name="Build", talentString="0021"))))
+
+    def test_public_roster(self):
+        self.get.return_value = response(GUILD_HTML)
+        code, out, _ = self.invoke("roster", "Example Guild")
+        self.assertEqual(code, 0)
+        for text in ("1/1 members", "416 PvE points", "Guild Master: Test", "Death Knight",
+                     "Blood Elf", "Mining, Engineering", "1200"):
+            self.assertIn(text, out)
+        self.get.assert_called_once()
+        self.assertEqual(self.get.call_args.args[0],
+                         "https://armory.warmane.com/guild/Example%20Guild/Icecrown/summary")
+        self.get.return_value = response(GUILD_HTML.replace("1 member", "2 members"))
+        code, out, _ = self.invoke("guild", "Example Guild", "Icecrown", "--roster", "--json")
+        record = json.loads(out)[0]
+        self.assertEqual((code, record["status"], record["data"]["complete"]), (1, "partial", False))
+        self.assertEqual(record["data"]["rank_counts"], {"Guild Master": 1})
+        self.assertEqual(json.loads(self.invoke("guild", "Example Guild", "Icecrown")[1])["members"], [])
+        self.assertEqual(self.get.call_count, 2)
 
     def invoke(self, *args, module=False, database=":memory:"):
         out, err = io.StringIO(), io.StringIO()

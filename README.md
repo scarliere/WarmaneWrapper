@@ -27,6 +27,7 @@ warmane --version
 | `warmane Cylarin Lordaeron` | Profile on another realm |
 | `warmane Cylarin --gear --talents` | Gear with enchant and gem bonuses, plus talent builds |
 | `warmane Cylarin --json` | Full records for scripts |
+| `warmane roster SNSD` | Public guild summary and members (0.10.0, [source install](https://github.com/scarliere/WarmaneWrapper/blob/main/commands.md#guilds)) |
 | `warmane population` | Realm populations |
 
 If your shell can't find `warmane`, use `python -m warmane` with the same arguments.

@@ -22,6 +22,7 @@ Evidence codes apply per row. **Page** means public navigation resolved in the w
 | POST C/achievements, C/statistics | Form field category from data-category or data-subcategory. JSON content contains HTML | [Source](https://github.com/scarliere/WarmaneAPI/blob/HEAD/warmane_api/client.py) |
 | GET C/match-history | HTML match rows | Source |
 | POST C/match-history | Form field matchinfo = match ID, JSON participant details | Source |
+| GET /guild/{guild}/{realm}/summary | Public HTML summary and visible members. One page checked for SNSD on Icecrown. | Live |
 | GET /guild/{guildSlug}/{realm}/summary/{name} | Guild context from profile link, HTML | [Source](https://github.com/joaquinmuzzi/GsChecker/blob/HEAD/src/functions/warmane.py) |
 
 ## [UwU Logs](https://uwu-logs.xyz/)

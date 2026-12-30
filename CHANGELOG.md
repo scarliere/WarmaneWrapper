@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0]
+
+- Added public Armory guild summaries and member tables with `warmane roster` and `warmane guild --roster`.
+- Added SDK methods `get_guild` and `get_guild_roster`, plus typed Guild and GuildMember results.
+- Expanded saved guild HTML parsing and flagged incomplete public rosters. Local guild tracking still works offline.
+
 ## [0.9.0]
 
 - Added offline item, enchant, gem and transmog labels to SDK equipment and equipment analysis.

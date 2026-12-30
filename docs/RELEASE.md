@@ -7,13 +7,13 @@ Use Python 3.10 or newer in a fresh virtual environment. From the repository roo
 For a locally built release, install the wheel from the repository root.
 
 ```shell
-python -m pip install --upgrade "dist/warmane_wrapper-0.9.0-py3-none-any.whl[all]"
+python -m pip install --upgrade "dist/warmane_wrapper-0.10.0-py3-none-any.whl[all]"
 python -m pip check
 python -m warmane --version
 warmane --help
 ```
 
-The 0.9.0 gear labels require a source install or matching wheel until publication. For characters named online, realms, cache or serve, use `warmane lookup NAME`. The portable ZIP includes the API and CLI dependencies. It requires the matching CPython version, OS and architecture. After extraction run `python -I -S . --version` in its top-level folder. Use the wheel for Discord bots.
+The 0.10.0 public guild commands require a source install or matching wheel until publication. For characters named online, realms, cache or serve, use `warmane lookup NAME`. The portable ZIP includes the API and CLI dependencies. It requires the matching CPython version, OS and architecture. After extraction run `python -I -S . --version` in its top-level folder. Use the wheel for Discord bots.
 
 ## Try the examples
 
@@ -33,15 +33,15 @@ The guild example reads only locally tracked snapshots. An empty result gives no
 
 ## Local release checks
 
-Follow [contributing](CONTRIBUTING.md) for the offline suites. Update the single version in warmane_tools/__init__.py, the latest changelog section, and wheel filenames in examples together. Use final SemVer tags such as v0.9.0. The release validator intentionally rejects prerelease and build metadata tags. Run from a clean checkout in an isolated environment.
+Follow [contributing](CONTRIBUTING.md) for the offline suites. Update the single version in warmane_tools/__init__.py, the latest changelog section, and wheel filenames in examples together. Use final SemVer tags such as v0.10.0. The release validator intentionally rejects prerelease and build metadata tags. Run from a clean checkout in an isolated environment.
 
 ```shell
 python -m pip install ".[all,test]" build twine ruff mypy
-python scripts/release_notes.py v0.9.0
+python scripts/release_notes.py v0.10.0
 ruff check --select E9,F63,F7,F82,F401 warmane warmane_tools examples tests scripts
 mypy --ignore-missing-imports --explicit-package-bases warmane warmane_tools
 python scripts/build_release.py
-python -m twine check --strict dist/warmane_wrapper-0.9.0-py3-none-any.whl dist/warmane_wrapper-0.9.0.tar.gz
+python -m twine check --strict dist/warmane_wrapper-0.10.0-py3-none-any.whl dist/warmane_wrapper-0.10.0.tar.gz
 ```
 
 The builder stages package sources, README, packaging config and license files if present. It creates a source distribution, builds a wheel from that archive and tests a dependency bundle after extraction. Check each matching .sha256 file before distribution. On Linux run `sha256sum --check *.sha256` inside dist. In PowerShell compare `Get-FileHash -Algorithm SHA256` with its matching checksum file.

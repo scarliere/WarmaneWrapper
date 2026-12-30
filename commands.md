@@ -1,8 +1,8 @@
 # Warmane commands
 
-[Profiles](#profiles) | [Character data](#character-data) | [Analysis](#analysis) | [Realms](#realms) | [Rankings](#rankings) | [Local tools](#local-tools) | [Discord](#discord)
+[Profiles](#profiles) | [Guilds](#guilds) | [Character data](#character-data) | [Analysis](#analysis) | [Realms](#realms) | [Rankings](#rankings) | [Local tools](#local-tools) | [Discord](#discord)
 
-**Version 0.9.0** | For the latest changes before publication, run `python -m pip install .` in the repository root.
+**Version 0.10.0** | For the latest changes before publication, run `python -m pip install .` in the repository root.
 
 Install the published version with `python -m pip install warmane-wrapper`. Use `python -m warmane` if the shell can't find `warmane`. Run `warmane --version` to check the installed version.
 
@@ -51,6 +51,23 @@ Combine data flags to request several sections. Advanced results print JSON. The
 
 An uncached `--all` can take over 30 seconds. It never enables tracking. If the profile has no UwU spec, use `--logs 2` or another known index. Partial results keep the successful records. The [Armory profile parser reference](https://github.com/scarliere/WarmaneAPI/blob/HEAD/warmane_api/parsers.py) covers the public PvP summary. Match history is outside this command.
 
+## Guilds
+
+Public rosters require 0.10.0. Before publication, run `python -m pip install .` from the repository root. Icecrown is the default realm. Quote names with spaces.
+
+| Command | Result |
+| --- | --- |
+| `warmane roster SNSD` | Public guild summary, rank counts and member table |
+| `warmane roster "Guild Name" Lordaeron` | Look up another realm |
+| `warmane roster SNSD --json` | Full records with timestamps, status and issues |
+| `warmane guild SNSD --roster` | Same public lookup, also accepts a realm and `--json` |
+| `warmane guild SNSD Icecrown` | Locally tracked characters only, no network request |
+| `warmane inspect guild guild.html` | Read a saved public guild page offline |
+
+The heading shows faction, visible and listed member counts, PvE points and the Guild Master when identified by rank. Rows include character name, level, race, class, rank, faction, achievement points and professions. The realm applies to the table and is included per member in JSON.
+
+The wrapper reads one summary page. If the counts differ, it prints visible members, warns and exits with code 1. Check `data.complete` on the first JSON record before using the list as a full roster.
+
 ## Character data
 
 The explicit commands below require a realm. They return JSON.
@@ -77,7 +94,6 @@ warmane uwu Cylarin Icecrown 2
 | `warmane analyze NAME REALM [--resolve]` | Inspect equipment and talent ranks. Resolve fetches gem and enchant dictionaries |
 | `warmane readiness NAME REALM` | Evaluate the criteria you supply |
 | `warmane history NAME REALM` | Read recorded snapshots and achievement changes |
-| `warmane guild "Guild Name" REALM` | Summarize locally tracked characters in the guild |
 
 ```sh
 warmane readiness Cylarin Icecrown --minimum-gs 5000 --minimum-ilvl 240 --required 4608 4609
@@ -119,7 +135,6 @@ Run a board without filters first to see the default selection. Supply filters i
 | `warmane cache clear` **0.8** | Delete cached responses only. Keeps history, cooldowns and blocks |
 | `warmane serve` **0.8** | Start the optional API on 127.0.0.1 port 8000 |
 | `warmane inspect talents talents.html` | Parse saved Armory talent HTML |
-| `warmane inspect guild guild.html` | Parse saved guild HTML |
 | `warmane inspect lockouts lockouts.txt` | Read a WW1 addon export |
 | `warmane -h` or `warmane --help` | Show top-level help |
 | `warmane COMMAND --help` | Show arguments for a subcommand |

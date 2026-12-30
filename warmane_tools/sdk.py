@@ -11,10 +11,10 @@ from typing import Any
 
 import httpx
 
-from scripts.all_possible_data.api_client import WEB, Client as Collector
+from scripts.all_possible_data.api_client import ARM, WEB, Client as Collector
 from warmane_tools import __version__, analysis
 from warmane_tools.models import (
-    Achievement, Character, Equipment, Progression, TalentBuild, _character, _progression,
+    Achievement, Character, Equipment, Guild, GuildMember, Progression, TalentBuild, _character, _progression,
 )
 from warmane_tools.provider import (
     RAIDING, SECTIONS, UWU, Failure, Request, segment, validate_character, validate_uwu,
@@ -76,7 +76,7 @@ class WarmaneClient:
         self._http = httpx.AsyncClient(timeout=httpx.Timeout(timeout, connect=min(8, timeout)), trust_env=False,
                                        follow_redirects=False, headers={"User-Agent": f"WarmaneWrapper/{__version__}"})
         self._db_lock = asyncio.Lock()
-        self._locks = {base: asyncio.Lock() for base in (RAIDING, UWU, WEB)}
+        self._locks = {base: asyncio.Lock() for base in (RAIDING, UWU, WEB, ARM)}
         self._pending: Counter[str] = Counter()
         self._counts = dict(hits=0, misses=0, coalesced=0, rejected=0, timeouts=0)
         self._blocked: dict[str, tuple[str, str]] = {}
@@ -184,6 +184,28 @@ class WarmaneClient:
             raise WarmaneError("Local storage unavailable") from exc
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OverflowError) as exc:
             raise InvalidResponse("Unexpected provider response") from exc
+
+    async def get_guild(self, name: str, realm: str | None = None) -> Guild:
+        """Return the public guild summary and visible members in one read."""
+        realm = self.realm if realm is None else realm
+        path = f"guild/{segment(name)}/{segment(realm)}/summary"
+
+        def parse(body, issues):
+            data = analysis.guild_profile(body, name, realm)
+            for member in data["members"]:
+                if member["professions"] is not None:
+                    member["professions"] = tuple(member["professions"])
+            data["members"] = tuple(GuildMember(**member) for member in data["members"])
+            return Guild(**data)
+
+        return await self._read(ARM, path, parse)
+
+    async def get_guild_roster(self, name: str, realm: str | None = None) -> tuple[GuildMember, ...]:
+        """Require a matching roster count. Use get_guild to inspect partial results."""
+        guild = await self.get_guild(name, realm)
+        if not guild.complete:
+            raise DataUnavailable("Incomplete guild roster. Use get_guild for visible members.")
+        return guild.members
 
     async def _section(self, name, realm, section):
         realm = self.realm if realm is None else realm

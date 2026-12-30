@@ -3,6 +3,7 @@ import asyncio
 import sqlite3
 import tempfile
 import unittest
+from tests.test_analysis import GUILD_HTML
 from pathlib import Path
 from unittest.mock import patch
 
@@ -19,6 +20,31 @@ SNAPSHOT = dict(character=dict(KEY, level=80, gearScore=5300, guild={"name":"Exa
 
 
 class SDKTests(unittest.IsolatedAsyncioTestCase):
+    async def test_guild(self):
+        self.get.return_value = httpx.Response(200, text=GUILD_HTML, headers={"content-type":"text/html"})
+        guild, members = await asyncio.gather(self.client.get_guild("Example Guild"),
+                                               self.client.get_guild_roster("Example Guild"))
+        self.get.assert_awaited_once()
+        self.assertEqual(guild.members, members)
+        self.assertEqual((guild.guild_master, guild.faction, guild.pve_points), ("Test", "Horde", 416))
+        m = members[0]
+        self.assertEqual((m.realm, m.level, m.character_class, m.faction, m.achievement_points),
+                         ("Icecrown", 80, "Death Knight", "Horde", 1200))
+        self.assertEqual(m.professions, ("Mining", "Engineering"))
+        with self.assertRaises(ValueError):
+            await self.client.get_guild("../bad")
+        with patch("warmane_tools.sdk.asyncio.sleep"), self.assertRaises(InvalidResponse):
+            await self.client.get_guild("Wrong")
+
+    async def test_partial_guild(self):
+        html = GUILD_HTML.replace("1 member", "2 members")
+        self.get.return_value = httpx.Response(200, text=html, headers={"content-type":"text/html"})
+        guild = await self.client.get_guild("Example Guild")
+        self.assertFalse(guild.complete)
+        self.assertEqual(len(guild.members), 1)
+        with self.assertRaises(DataUnavailable):
+            await self.client.get_guild_roster("Example Guild")
+
     async def test_burst_and_shutdown(self):
         entered, release = asyncio.Event(), asyncio.Event()
 

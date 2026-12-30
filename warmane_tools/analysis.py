@@ -67,24 +67,67 @@ def armory_talents(html):
     return builds
 
 
-def guild_profile(html):
-    """Read an explicitly supplied public guild page without following any links."""
+def guild_profile(html, guild=None, realm=None):
+    """Read the displayed roster without following any links."""
     soup = BeautifulSoup(html, "html.parser")
+    heading = soup.select_one(".information-left .name")
+    name = heading.get_text(strip=True) if heading else None
+    info = soup.select_one(".information-left .level-faction-realm")
+    text = " ".join(info.stripped_strings) if info else ""
+    summary = re.search(r"(.+?) Guild,\s*([^,]+),\s*([\d,]+) members?", text, re.I)
+    faction, server, total = summary.groups() if summary else (None, None, None)
+    count = int(total.replace(",", "")) if total else None
+    points = re.search(r"([\d,]+)\s+PVE Points?", text, re.I)
+    if guild is not None and ((name or "").casefold() != guild.casefold()
+                              or (server or "").casefold() != realm.casefold()):
+        raise ValueError("Unexpected Armory guild")
     members = []
-    for row in soup.select("#data-table-list tr"):
+    seen = set()
+    body = soup.select_one("#data-table-list")
+    table = body.find_parent("table") if body else None
+    headers = [h.get_text(" ", strip=True).lower() for h in table.select("thead th")] if table else []
+
+    def number(value):
+        raw = (value or "").replace(",", "")
+        return int(raw) if raw.isdecimal() else None
+
+    for row in body.select("tr") if body else []:
         link = row.select_one('a[href*="/character/"][href*="/profile"]')
         if not link:
             continue
         path = urlsplit(link["href"]).path.strip("/").split("/")
         if len(path) != 4 or path[0] != "character" or path[-1] != "profile":
             continue
-        table = row.find_parent("table")
-        headers = [h.get_text(strip=True).lower() for h in table.select("thead th")] if table else []
-        fields = dict(zip(headers, (c.get_text(" ", strip=True) for c in row.select("td"))))
-        members.append(dict(name=unquote(path[1]), realm=unquote(path[2]), rank=fields.get("rank")))
-    if not members:
+        character, world = map(unquote, path[1:3])
+        key = (character.casefold(), world.casefold())
+        if not character or key in seen or (server and world.casefold() != server.casefold()):
+            continue
+        seen.add(key)
+        fields = {}
+        for header, cell in zip(headers, row.select("td")):
+            icons = [img["alt"].strip() for img in cell.select("img[alt]") if img["alt"].strip()]
+            value = cell.get_text(" ", strip=True)
+            if header == "professions":
+                fields[header] = icons or ([value] if value else [])
+                if not fields[header] and cell.find("img"):
+                    fields[header] = None
+            else:
+                fields[header] = value or (icons[0] if icons else None)
+
+        members.append(dict(name=character, realm=world, rank=fields.get("rank"),
+                            race=fields.get("race"), character_class=fields.get("class"),
+                            faction=fields.get("faction"), level=number(fields.get("level")),
+                            achievement_points=number(fields.get("achievements points", fields.get("achievement points"))),
+                            professions=fields.get("professions")))
+    if not members and count != 0:
         raise ValueError("No visible guild member rows")
-    return dict(title=soup.title.get_text(strip=True) if soup.title else None, members=members)
+    ranks = Counter(m["rank"] for m in members if m["rank"])
+    master = next((m["name"] for m in members if m["rank"] == "Guild Master"), None)
+    return dict(title=soup.title.get_text(strip=True) if soup.title else None,
+                name=name, realm=server, faction=faction, member_count=count,
+                pve_points=int(points[1].replace(",", "")) if points else None,
+                guild_master=master, rank_counts=dict(ranks), members=members,
+                complete=len(members) == count if count is not None else None)
 
 
 def equipment(items, enchants=None, gems=None, *, include_stats=False):

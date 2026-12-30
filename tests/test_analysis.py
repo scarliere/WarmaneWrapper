@@ -11,6 +11,16 @@ from tests.test_warmane import IDENTITY, response
 OBSERVATIONS = [datetime(2026, 1, 1, second=s, tzinfo=timezone.utc) for s in (0, 10, 20)]
 
 
+GUILD_HTML = """<div class="information-left"><div class="name">Example Guild</div>
+<div class="level-faction-realm">Horde Guild, Icecrown, 1 member<br>416 PVE Points</div></div>
+<table><thead><tr><th>Name</th><th>Race</th><th>Class</th><th>Faction</th><th>Level</th>
+<th>Rank</th><th>Achievements Points</th><th>Professions</th></tr></thead>
+<tbody id="data-table-list"><tr><td><a href="/character/Test/Icecrown/profile">Test</a></td>
+<td><img alt="Blood Elf"></td><td><img alt="Death Knight"></td><td><img alt="Horde"></td>
+<td>80</td><td>Guild Master</td><td>1,200</td><td><img alt="Mining"><img alt="Engineering"></td>
+</tr></tbody></table>"""
+
+
 class AnalysisTests(unittest.TestCase):
     def test_readiness(self):
         snapshot = {"character":{"gearScore":5200}}
@@ -74,7 +84,24 @@ class AnalysisTests(unittest.TestCase):
         html = """<table><thead><tr><th>Name</th><th>Rank</th></tr></thead>
         <tbody id="data-table-list"><tr><td><a href="/character/Test/Icecrown/profile">Test</a></td>
         <td>Officer</td></tr></tbody></table>"""
-        self.assertEqual(analysis.guild_profile(html)["members"][0]["rank"],"Officer")
+        member = analysis.guild_profile(html)["members"][0]
+        self.assertEqual(member["rank"], "Officer")
+        self.assertIsNone(member["professions"])
+        self.assertIsNone(member["level"])
+
+    def test_roster_identity_and_count(self):
+        with self.assertRaises(ValueError):
+            analysis.guild_profile(GUILD_HTML, "Example Guild", "Lordaeron")
+        html = GUILD_HTML.replace('<img alt="Mining"><img alt="Engineering">', "")
+        data = analysis.guild_profile(html.replace("1,200", "0"))
+        self.assertEqual(data["members"][0]["professions"], [])
+        self.assertEqual(data["members"][0]["achievement_points"], 0)
+        row = html[html.index("<tr><td>"):html.index("</tbody>")]
+        self.assertEqual(len(analysis.guild_profile(html.replace(row, row * 2))["members"]), 1)
+        empty = html.replace(row, "")
+        with self.assertRaises(ValueError):
+            analysis.guild_profile(empty)
+        self.assertEqual(analysis.guild_profile(empty.replace("1 member", "0 members"))["members"], [])
 
     def test_no_store(self):
         with Warmane(":memory:") as c, patch.object(c.session,"get") as get:

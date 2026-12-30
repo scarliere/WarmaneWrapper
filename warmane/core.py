@@ -188,6 +188,18 @@ class Warmane:
                 seen.update(summary["earned"])
         return {"snapshots": snapshots, "achievements": awards}
 
+    def roster(self, guild, realm=DEFAULT_REALM):
+        """Read one public guild summary with its visible member rows."""
+        path = f"guild/{segment(guild)}/{segment(realm)}/summary"
+
+        def load(pages):
+            data = analysis.guild_profile(self._fetch(ARM, path), guild, realm)
+            if not data["complete"]:
+                pages.errors.append("Visible roster differs from the listed member count")
+            return data
+
+        return [self._read("guild.roster", dict(guild=guild, realm=realm), "armory", load)]
+
     def guild(self, guild, realm):
         """Summarize the latest tracked profiles, without crawling a guild."""
         with self._lock:
@@ -300,12 +312,34 @@ class Warmane:
         return [record]
 
 
-def _profile(record, show_gear, talents):
-    def show(value):
-        if value is None:
-            return "unknown"
-        return "".join(c if c.isprintable() else "?" for c in str(value))
+def show(value):
+    if value is None:
+        return "unknown"
+    return "".join(c if c.isprintable() else "?" for c in str(value))
 
+
+def _roster(record):
+    data = record["data"]
+    if data:
+        print(f"{show(data['name'])} ({show(data['realm'])})  {show(data['faction'])}  "
+              f"{len(data['members'])}/{data['member_count']} members  {show(data['pve_points'])} PvE points")
+        print("Guild Master:", show(data["guild_master"]))
+        print("  ".join(f"{show(rank)} {count}" for rank, count in data["rank_counts"].items()))
+        rows = [["Name", "Level", "Race", "Class", "Rank", "Faction", "Achievements", "Professions"]]
+        for member in data["members"]:
+            jobs = member["professions"]
+            rows.append([show(member[k]) for k in ("name", "level", "race", "character_class", "rank",
+                                                   "faction", "achievement_points")]
+                        + [show(", ".join(jobs) or "-" if jobs is not None else None)])
+        widths = [max(map(len, column)) for column in zip(*rows)]
+        for row in rows:
+            print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
+    for issue in record["issues"]:
+        print(show(issue), file=sys.stderr)
+    return int(record["status"] != "ok")
+
+
+def _profile(record, show_gear, talents):
     def describe(kind, code, name, stats=None):
         display = f"{show(name)} ({code})" if name else f"{kind} {code}"
         if stats and stats != name:
@@ -437,9 +471,17 @@ def main():
     char.add_argument("--track", action="store_true", help="Save public snapshot and progression locally")
     char.add_argument("--sections", nargs="+", choices=SECTIONS, default=["snapshot"])
     commands.add_parser("reference").add_argument("kind", choices=REFERENCES)
-    for command in ("history", "uwu", "compare", "analyze", "readiness", "guild"):
+    for action in ("roster", "guild"):
+        sub = commands.add_parser(action, help="Public Armory roster" if action == "roster"
+                                  else "Locally tracked guild members, or --roster for public data")
+        sub.add_argument("guild")
+        sub.add_argument("realm", nargs="?", default=DEFAULT_REALM)
+        sub.add_argument("--json", action="store_true", help="Print the full JSON result")
+        if action == "guild":
+            sub.add_argument("--roster", action="store_true", help="Read the public Armory roster")
+    for command in ("history", "uwu", "compare", "analyze", "readiness"):
         sub = commands.add_parser(command)
-        sub.add_argument("guild" if command == "guild" else "name")
+        sub.add_argument("name")
         sub.add_argument("realm")
         if command == "uwu":
             sub.add_argument("spec", choices=["1","2","3"])
@@ -492,7 +534,15 @@ def main():
             records = {"data": reader(args["file"].read_text(encoding="utf-8-sig"))}
         else:
             with Warmane() as client:
-                if command == "cache":
+                if command in ("guild", "roster"):
+                    as_json = args.pop("json")
+                    if command == "roster" or args.pop("roster"):
+                        records = client.roster(**args)
+                        if not as_json:
+                            return _roster(records[0])
+                    else:
+                        records = client.guild(**args)
+                elif command == "cache":
                     records = (client.store.cache_info() if args["action"] == "info"
                                else {"cleared": client.store.clear_cache()})
                 elif command in ("population", "online", "realms"):

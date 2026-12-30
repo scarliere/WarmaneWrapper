@@ -179,3 +179,13 @@ Rebuilt the local wheel, source archive and Windows bundle. Verified checksums, 
 ## README upgrade instructions
 
 Added a cache-free pip upgrade and version check. Changed the dynamic PyPI badge URL to request a five-minute cache. Both badge URLs returned v0.9.0 directly. GitHub rendering remains unverified.
+
+## Public guild extraction check
+
+The existing guild_profile parser extracted 54 unique characters from SNSD on Icecrown, matching the 54 members listed on its public Armory summary. One page covered all ranks. No individual profiles or private accounts were queried. Larger guilds and pagination remain unverified.
+
+## 0.10.0 public guild rosters
+
+Added roster and guild --roster, sync Warmane.roster, async get_guild and get_guild_roster, typed results and expanded saved HTML parsing. Documented commands and SDK usage. The CLI and SDK read all 54 visible SNSD members on Icecrown with matching counts. Only one summary page is read. Larger guild pagination, other realms and custom leader titles remain unverified.
+
+Passed 46 offline unit and 26 integration tests, CLI help, mypy, targeted Ruff, release notes, package builds, bundle smoke checks, artifact checksums, strict Twine checks and temporary wheel imports and roster help. No push or publication.

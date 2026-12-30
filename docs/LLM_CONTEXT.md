@@ -5,6 +5,7 @@ Read [AGENTS.md](../AGENTS.md) first. Use this map to find the smallest relevant
 | Task | Implementation | Evidence or tests |
 | --- | --- | --- |
 | Async models and methods | [SDK](../warmane_tools/sdk.py), [models](../warmane_tools/models.py) and [exports](../warmane/__init__.py) | [SDK integration tests](../tests/sdk_integration.py) |
+| Public guild roster | [Parser](../warmane_tools/analysis.py), [CLI](../warmane/core.py) and [SDK](../warmane_tools/sdk.py) | [Commands](../commands.md#guilds) and [fixtures](../tests/test_analysis.py). Keep local guild tracking separate. |
 | Release preparation | [Runbook](RELEASE.md), [builder](../scripts/build_release.py), [workflows](../.github/workflows/) | [Version checks](../tests/test_release.py) |
 | CLI shortcuts and package version | [CLI](../warmane/core.py), [version](../warmane_tools/__init__.py) | [CLI tests](../tests/test_cli.py), [command reference](../commands.md) |
 | Add a character section | SECTIONS, Warmane.character and main in [core.py](../warmane/core.py) | [Upstream schemas](OPENAPI.yaml), [sample projections](SAMPLE_RESPONSES.md) |
