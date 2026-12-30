@@ -133,3 +133,15 @@
 
 - Added a privileged workflow limited to CI and Prepare release, running default-branch code with no triggering PR checkout. Retries confirmed transient failures after five minutes, up to three retries. Excludes publishing and checks for stale attempts.
 - Passed 33 unit tests, 22 integration tests, CLI help, Ruff, workflow schema validation and a read-only replay of the previous ARM64 failure with the retry POST mocked. Hosted retry execution remains unverified. Owner authorized pushing to main for a fresh CI run only. The 0.7.0 release remains paused.
+- Verified [CI run 52673976007](https://github.com/scarliere/WarmaneWrapper/actions/runs/52673976007) on a572fb9. All 16 checks passed on attempt 5 triggered by scarliere. GitHub Actions triggered attempts 2 through 4 and stopped at the configured cap. No v0.7.0 tag at verification. Release remains paused.
+
+## Phase 7B resumed
+
+- Verified a572fb9 was main with all 16 CI jobs passing. Pushed annotated tag v0.7.0 and verified the peeled commit. Confirmed tag-only environments, automatic TestPyPI and required production reviewer scarliere. Dispatched [publish run 52689139712](https://github.com/scarliere/WarmaneWrapper/actions/runs/52689139712), then removed ENABLE_PUBLISHING and verified zero repository variables. Tag validation passed. Production approval remains with the owner.
+
+- Publishing run 52689139712 passed 21 jobs, including all checks, all three platform bundles and automatic [TestPyPI publication](https://test.pypi.org/project/warmane-wrapper/0.7.0/). Compared all packaged Python sources to the tag. TestPyPI downloads matched the workflow SHA-256 values for the wheel (fbaa09cffda9d86840cdb09ce05af7cf17a3b71ecf79c0192be7948549ce7d10) and source archive (0b3b7f78b30e7579c73d775c57ca04de7eeecc847aa662c9d3ee472168838a14).
+- Clean install of the identical wheel with all runtime extras passed pip check, SDK/API metadata, Discord import, console and module help/version checks. Confirmed pypi is the only pending deployment, the owner can approve, and the repository publishing switch is unset. Stopped before production approval and GitHub Release creation.
+
+## README refresh
+
+- Verified PyPI 0.7.0 metadata hashes match both release artifacts. Simplified the README around pip installation, CLI, Python and Discord. Verified eight repository links, mocked CLI and Python examples, CLI help, 33 unit tests and 22 integration tests. No live provider requests.
