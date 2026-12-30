@@ -1,6 +1,6 @@
 # Warmane Wrapper
 
-[![PyPI](https://img.shields.io/pypi/v/warmane-wrapper?color=2563eb)](https://pypi.org/project/warmane-wrapper/)
+[![PyPI](https://img.shields.io/pypi/v/warmane-wrapper?color=2563eb&cacheSeconds=300)](https://pypi.org/project/warmane-wrapper/)
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776ab)
 [![License: MIT](https://img.shields.io/badge/License-MIT-16803c)](https://github.com/scarliere/WarmaneWrapper/blob/main/LICENSE)
 
@@ -11,6 +11,13 @@ Look up public Warmane characters, gear, talents and raid progression from your 
 ```sh
 python -m pip install warmane-wrapper
 warmane Cylarin
+```
+
+To upgrade and bypass pip’s cache, run
+
+```sh
+python -m pip install -U --no-cache-dir warmane-wrapper
+warmane --version
 ```
 
 **Icecrown** is the default realm. Pass another realm after the character name to switch.

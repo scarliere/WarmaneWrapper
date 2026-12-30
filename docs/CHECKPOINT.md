@@ -175,3 +175,7 @@
 
 Added offline gem and enchant descriptions to CLI gear, exports and analysis. SDK callers opt in with `include_stats=True`. Updated the example and guides. All 44 unit and 24 integration tests passed, including shared requests with different preferences. CLI help, mypy and targeted Ruff checks passed. No live character checks or activation calculations.
 Rebuilt the local wheel, source archive and Windows bundle. Verified checksums, strict Twine checks, bundle smoke tests and bonus lookup from a temporary wheel install. No publication.
+
+## README upgrade instructions
+
+Added a cache-free pip upgrade and version check. Changed the dynamic PyPI badge URL to request a five-minute cache. Both badge URLs returned v0.9.0 directly. GitHub rendering remains unverified.
