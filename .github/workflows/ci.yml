@@ -82,7 +82,7 @@ jobs:
       - if: inputs.build_macos_bundle
         run: python -m twine check --strict dist/*.whl dist/*.tar.gz
       - if: inputs.build_macos_bundle
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: bundle-macos-latest
           path: dist/*.zip*
