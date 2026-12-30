@@ -2,7 +2,7 @@
 
 ## Async client
 
-The [SDK](PYTHON_SDK.md) exposes [WarmaneClient](../warmane_tools/sdk.py). Its asynchronous HTTPX transport and the synchronous requests client share [provider validation and cache policy](../warmane_tools/provider.py). Each SDK instance maintains a single flight per requested URL and serializes reads. SQLite and parsing run in worker threads. Cancellation of an individual waiter leaves other subscribers intact. Async calls return typed models or explicit provider data and raise WarmaneError subclasses for provider failures.
+The [SDK](PYTHON_SDK.md) exposes [WarmaneClient](../warmane_tools/sdk.py). Its asynchronous HTTPX transport and the synchronous requests client share [provider validation and cache policy](../warmane_tools/provider.py). Each SDK instance maintains a single flight per requested URL and serializes network requests per origin. A separate lock guards the shared SQLite connection. Fresh cache hits bypass queued requests. See [models](../warmane_tools/models.py) for result conversion. SQLite and parsing run in worker threads. Cancellation of an individual waiter leaves other subscribers intact. Async calls return typed models or explicit provider data and raise WarmaneError subclasses for provider failures.
 
 ## Synchronous request path
 

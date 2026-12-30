@@ -1,27 +1,24 @@
 # Direct character lookup from the terminal
 
-**Proposed for a future release.** Today the installed command is `warmane character Cylarin Icecrown`. See [current usage](OPERATIONS.md).
+Available from 0.6.0. Install the wheel or run `python -m pip install .` in a checkout. Both `warmane` and `python -m warmane` accept the same arguments.
 
-Make a name or Armory profile URL enough to look up a character after pip installation, with no server setup.
-
-| Proposed command | Expected behavior |
+| Command | Expected behavior |
 | --- | --- |
 | `warmane Cylarin` | Show a readable profile on Icecrown by default |
 | `warmane Cylarin Lordaeron` | Override the default realm |
 | `warmane https://armory.warmane.com/character/Cylarin/Icecrown/profile` | Extract name and realm and use the same lookup as above |
 | `warmane Cylarin --gear` | Show equipment |
 | `warmane Cylarin --talents` | Show available builds without guessing the active spec |
-| `warmane Cylarin --achievements` | Show achievements and coverage |
-| `warmane Cylarin --logs` | Show UwU encounter summaries |
-| `warmane Cylarin --all` | Combine available character sections and flag missing data |
 | `warmane Cylarin --json` | Emit machine-readable records without display formatting |
 | `warmane population` | Alias for `warmane site population` |
 | `warmane --help` and `warmane --version` | Show usage or installed version without network access |
 
-The default profile should show name, realm, level, race, class, guild, GearScore, average item level, builds and snapshot time. Fetch extra sections only when requested. Decide how to combine flags and handle missing UwU spec IDs before implementation.
+The readable view uses one snapshot. Combine `--gear` and `--talents` for item IDs, enhancements and talent strings. Slot indices follow the provider. The active build is unknown. With `--json`, the full record array takes precedence over formatting options and includes any separate performance summary.
 
-## Acceptance checks
+Use `warmane lookup site` for a name that matches a command. The explicit `warmane character site Icecrown` form retains JSON output. Profile URLs must match the HTTPS host and path shown above, with no query, fragment or additional realm argument. Only the extracted identifiers go to the normal fixed provider.
 
-- Share argument handling between `warmane` and `python -m warmane` in [the CLI](../warmane/core.py). Preserve existing subcommands, JSON output and exit codes. For a name matching a command, support the explicit `character` form.
-- Validate the HTTPS Armory host and character profile path. Extract identifiers locally and never fetch an arbitrary input URL. Reuse existing client caching and pacing.
-- Test both entry points offline with mocked responses, including realm overrides, malformed URLs, command-name collisions, partial coverage and JSON output.
+Exit codes are 0 for success, 1 for partial or failed data, and 2 for argument errors. Readable mode sends issues to stderr. JSON mode retains issues in each record.
+
+## Future options
+
+The proposed `--achievements`, `--logs` and `--all` shortcuts remain outside this release. Use `warmane character NAME REALM --sections progression` or `warmane uwu NAME REALM SPEC` for those separate sources.

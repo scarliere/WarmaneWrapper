@@ -1,0 +1,55 @@
+name: Prepare release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          test "$GITHUB_REF_TYPE" = tag
+          python scripts/release_notes.py "$GITHUB_REF_NAME" > notes.md
+      - uses: actions/upload-artifact@v5
+        with:
+          name: release-notes
+          path: notes.md
+  ci:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+  bundle:
+    needs: ci
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python -m pip install build twine
+      - run: python scripts/build_release.py
+      - run: python -m twine check --strict dist/*.whl dist/*.tar.gz
+        shell: bash
+      - uses: actions/upload-artifact@v5
+        with:
+          name: bundle-${{ matrix.os }}
+          path: dist/*.zip*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v5
+        if: runner.os == 'Linux'
+        with:
+          name: python-packages
+          path: |
+            dist/*.whl*
+            dist/*.tar.gz*
+          if-no-files-found: error

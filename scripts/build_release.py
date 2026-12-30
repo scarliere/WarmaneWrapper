@@ -28,10 +28,13 @@ def main():
         for package in ("warmane", "warmane_tools"):
             inputs.extend(str(p.relative_to(ROOT)) for p in (ROOT / package).glob("*.py"))
             inputs.append(f"{package}/py.typed")
+        inputs.append("LICENSE")
         for filename in inputs:
             (source / filename).parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(ROOT / filename, source / filename)
-        pip("wheel", "--no-deps", "--wheel-dir", tmp, str(source))
+        subprocess.run([sys.executable, "-m", "build", "--outdir", tmp, str(source)],
+                       cwd=work, check=True)
+        sdist, = work.glob("*.tar.gz")
         wheel, = work.glob("warmane_wrapper-*.whl")
         version = wheel.name.split("-")[1]
         name = f"warmane-wrapper-{version}-{sys.implementation.cache_tag}-{sysconfig.get_platform()}"
@@ -78,12 +81,12 @@ def main():
                 "assert '/health' in app.openapi()['paths']"]):
             subprocess.run([sys.executable, "-I", "-S", "-B", *command], cwd=extracted, check=True,
                            env={**os.environ, "WARMANE_DB": ":memory:"})
-        (dist / wheel.name).write_bytes(wheel.read_bytes())
-        target = dist / archive.name
-        target.write_bytes(archive.read_bytes())
-        digest = hashlib.sha256(target.read_bytes()).hexdigest()
-        target.with_suffix(".zip.sha256").write_text(f"{digest}  {target.name}\n", encoding="ascii")
-        print(target)
+        for artifact in (wheel, sdist, archive):
+            target = dist / artifact.name
+            shutil.copyfile(artifact, target)
+            digest = hashlib.sha256(target.read_bytes()).hexdigest()
+            (dist / (target.name + ".sha256")).write_text(f"{digest}  {target.name}\n", encoding="ascii")
+            print(target)
 
 
 if __name__ == "__main__":

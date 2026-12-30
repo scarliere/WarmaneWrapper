@@ -1,6 +1,7 @@
-"""Read public Warmane pages and cached Raiding data as unified JSON records."""
+"""Look up public Warmane profiles and read provider records."""
 import argparse
 import json
+import re
 import sqlite3
 import sys
 import time
@@ -9,8 +10,10 @@ from pathlib import Path
 
 import requests
 
+from warmane_tools.models import _character
+from warmane_tools.sdk import DEFAULT_REALM
 from warmane_tools.store import Store
-from warmane_tools import analysis
+from warmane_tools import __version__, analysis
 
 from scripts.all_possible_data.api_client import WEB, Client as Collector
 
@@ -43,7 +46,7 @@ class Warmane:
         self.store = Store(database)
         self.session = requests.Session()
         self.session.trust_env = False
-        self.session.headers["User-Agent"] = "WarmaneWrapper/1.0"
+        self.session.headers["User-Agent"] = f"WarmaneWrapper/{__version__}"
         self._blocked = {}
         self._lock = Lock()
 
@@ -96,7 +99,7 @@ class Warmane:
             except requests.RequestException:
                 status = "unavailable"
                 pages.errors.append("Transport failure")
-            except (ValueError, KeyError, IndexError, AttributeError, TypeError):
+            except (ValueError, KeyError, IndexError, AttributeError, TypeError, RecursionError, OverflowError):
                 status, data = "invalid", None
                 pages.errors.append("Unexpected response structure")
             finally:
@@ -286,9 +289,52 @@ class Warmane:
         return [record]
 
 
+def _profile(record, gear, talents):
+    def show(value):
+        if value is None:
+            return "unknown"
+        return "".join(c if c.isprintable() else "?" for c in str(value))
+
+    if record["data"] is None:
+        print(record["status"], file=sys.stderr)
+    else:
+        try:
+            player = _character(record["data"], record["issues"])
+        except (ValueError, TypeError, AttributeError, KeyError, IndexError, OverflowError):
+            print("Invalid character snapshot", file=sys.stderr)
+            return 1
+        print(f"{show(player.name)} ({show(player.realm)})")
+        print(f"Level {show(player.level)}  {show(player.race)}  {show(player.character_class)}")
+        print(f"Guild {show(player.guild)}  GearScore {show(player.gearscore)}  Item level {show(player.average_item_level)}")
+        print(f"Updated {show(player.updated_at)}")
+        if not player.talents:
+            print("Builds unknown" if player.talents is None else "No builds listed")
+        for key, build in (player.talents or {}).items():
+            print(f"{show(key)}  {show(build.name)}  {build.points} points")
+            if talents:
+                print(f"  Talent string {show(build.talent_string)}")
+        if gear:
+            if not player.equipment:
+                print("Equipment unknown" if player.equipment is None else "No equipment listed")
+            for item in player.equipment or ():
+                gems = ", ".join(show(g) for g in item.gem_ids if g is not None)
+                print(f"Slot {item.index}  Item {item.item_id}  Enchant {show(item.enchant_id)}  Gems {gems or 'unknown'}")
+    for issue in record["issues"]:
+        print(show(issue), file=sys.stderr)
+    return int(record["status"] != "ok")
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__,
+        epilog="Quick lookup: %(prog)s NAME [REALM] [--gear] [--talents] [--json]")
+    parser.add_argument("--version", action="version", version=f"warmane {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
+    quick = commands.add_parser("lookup", help="Look up a name or HTTPS Armory profile URL")
+    quick.add_argument("name")
+    quick.add_argument("realm", nargs="?", help=f"Default: {DEFAULT_REALM}")
+    quick.add_argument("--gear", action="store_true", help="Show equipment IDs")
+    quick.add_argument("--talents", action="store_true", help="Show talent strings")
+    quick.add_argument("--json", action="store_true", help="Return complete snapshot records")
     char = commands.add_parser("character")
     char.add_argument("name")
     char.add_argument("realm")
@@ -316,10 +362,26 @@ def main():
     site = commands.add_parser("site")
     site.add_argument("page", choices=[*PAGES, *BOARDS])
     site.add_argument("filters", nargs="*")
-    args = vars(parser.parse_args())
+    argv = sys.argv[1:]
+    if argv and argv[0] == "population":
+        argv.insert(0, "site")
+    if argv and not argv[0].startswith("-") and argv[0] not in commands.choices:
+        argv.insert(0, "lookup")
+    args = vars(parser.parse_args(argv))
     command = args.pop("command")
     try:
-        if command == "inspect":
+        if command == "lookup":
+            name, realm = args["name"], args["realm"]
+            if "/" in name or ":" in name:
+                match = re.fullmatch(r"https://armory[.]warmane[.]com/character/([^/?#]+)/([^/?#]+)/profile/?", name)
+                if not match or realm is not None:
+                    parser.error("Expected a single HTTPS Warmane Armory profile URL")
+                name, realm = match.groups()
+            with Warmane() as client:
+                records = client.character(name, DEFAULT_REALM if realm is None else realm)
+            if not args["json"]:
+                return _profile(records[0], args["gear"], args["talents"])
+        elif command == "inspect":
             reader = {"talents":analysis.armory_talents, "guild":analysis.guild_profile,
                       "lockouts":analysis.lockouts}[args["kind"]]
             records = {"data": reader(args["file"].read_text(encoding="utf-8-sig"))}

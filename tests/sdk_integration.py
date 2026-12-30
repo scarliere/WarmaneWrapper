@@ -1,12 +1,15 @@
 """Offline asyncio tests. No external service or Discord account is required."""
 import asyncio
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
 
 from warmane import (AccessDenied, CacheMiss, Character, DataUnavailable, get_character,
-                     InvalidResponse, RateLimited, WarmaneClient)
+                     InvalidResponse, QueueFull, RateLimited, RequestTimeout, WarmaneClient, WarmaneError)
 
 KEY = dict(name="Example", realm="Icecrown")
 SNAPSHOT = dict(character=dict(KEY, level=80, gearScore=5300, guild={"name":"Example guild"}),
@@ -16,6 +19,148 @@ SNAPSHOT = dict(character=dict(KEY, level=80, gearScore=5300, guild={"name":"Exa
 
 
 class SDKTests(unittest.IsolatedAsyncioTestCase):
+    async def test_burst_and_shutdown(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def respond(url):
+            entered.set()
+            await release.wait()
+            return httpx.Response(200, json=SNAPSHOT)
+
+        self.get.side_effect = respond
+        with self.assertLogs("warmane.sdk", level="DEBUG") as logs:
+            tasks = [asyncio.create_task(self.client.get_character("Example")) for _ in range(500)]
+            try:
+                await asyncio.wait_for(entered.wait(), 5)
+                for task in tasks[:50]:
+                    task.cancel()
+                closing = asyncio.create_task(self.client.aclose())
+                await asyncio.sleep(0)
+                self.assertFalse(closing.done())
+                with self.assertRaises(RuntimeError):
+                    await self.client.get_character("Example")
+            finally:
+                release.set()
+            await asyncio.wait_for(closing, 5)
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+        self.assertEqual(sum(isinstance(r, Character) for r in results), 450)
+        self.assertEqual(self.client.cache_info()["coalesced"], 499)
+        self.assertFalse(self.client._inflight)
+        self.get.assert_awaited_once()
+        self.assertEqual(logs.records[0].outcome, "ok")
+        self.assertNotIn("Example", str(vars(logs.records[0])))
+
+    async def test_queue_recovers_after_outage(self):
+        async def down(url):
+            raise httpx.ConnectError("offline")
+
+        self.get.side_effect = down
+        with patch("warmane_tools.sdk.asyncio.sleep"):
+            results = await asyncio.gather(*(self.client.get_character(f"Test{i}") for i in range(200)),
+                                           return_exceptions=True)
+            self.assertTrue(all(isinstance(r, (QueueFull, DataUnavailable)) for r in results))
+            self.assertGreater(self.client.cache_info()["rejected"], 0)
+            self.assertEqual(self.client.cache_info()["queued"], 0)
+            self.get.side_effect = None
+            self.get.return_value = httpx.Response(200, json=SNAPSHOT)
+            await self.client.get_character("Example")
+
+    async def test_storage_errors_and_expiry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = Path(tmp) / "state.db"
+            db.write_bytes(b"broken")
+            async with WarmaneClient(db) as client:
+                with patch.object(client._http, "get") as get:
+                    with self.assertRaises(WarmaneError):
+                        await client.get_character("Example")
+                    get.assert_not_called()
+            self.assertEqual(db.read_bytes(), b"broken")
+            db = Path(tmp) / "healthy.db"
+            async with WarmaneClient(db) as client:
+                with patch.object(client._http, "get", return_value=httpx.Response(200, json=SNAPSHOT)) as get:
+                    await client.get_character("Example")
+                    conn = client._store.db
+                    conn.execute("PRAGMA busy_timeout=1")
+                    with conn:
+                        conn.execute("UPDATE cache SET expires=0")
+                    other = sqlite3.connect(db)
+                    try:
+                        other.execute("BEGIN IMMEDIATE")
+                        with self.assertRaisesRegex(WarmaneError, "storage"):
+                            await client.get_character("Example")
+                    finally:
+                        other.close()
+                    get.assert_awaited_once()
+                    with patch("warmane_tools.sdk.asyncio.sleep"):
+                        await client.get_character("Example")
+                    self.assertEqual(get.await_count, 2)
+
+    async def test_malformed_payload_recovery(self):
+        self.get.side_effect = [httpx.Response(200, content=b"[" * 5000, headers={"Content-Type": "application/json"}),
+                                httpx.Response(200, json=SNAPSHOT)]
+        with patch("warmane_tools.sdk.asyncio.sleep"):
+            with self.assertRaises(InvalidResponse):
+                await self.client.get_character("Example")
+            await self.client.get_character("Example")
+
+    async def test_busy_provider(self):
+        entered, release = asyncio.Event(), asyncio.Event()
+
+        async def respond(url):
+            if "/Slow/" in url:
+                entered.set()
+                await release.wait()
+                return httpx.Response(200, json=dict(SNAPSHOT, character=dict(KEY, name="Slow")))
+            if url.endswith("/2"):
+                return httpx.Response(200, json=dict(name="Example", server="Icecrown", bosses={}))
+            return httpx.Response(200, json=SNAPSHOT)
+
+        async with WarmaneClient(":memory:", max_queue=0) as client:
+            with patch.object(client._http, "get", side_effect=respond) as get, patch("warmane_tools.sdk.asyncio.sleep"):
+                await client.get_character("Example")
+                slow = asyncio.create_task(client.get_character("Slow"))
+                try:
+                    await asyncio.wait_for(entered.wait(), 2)
+                    await asyncio.wait_for(client.get_character("Example"), 2)
+                    await asyncio.wait_for(client.get_uwu_logs("Example", spec=2), 2)
+                    with self.assertRaises(QueueFull):
+                        await asyncio.wait_for(client.get_character("Other"), 2)
+                    self.assertEqual(client.cache_info()["active"], 1)
+                finally:
+                    release.set()
+                    await slow
+                self.assertEqual(get.await_count, 3)
+                self.assertEqual(client.cache_info(), dict(hits=1, misses=3, rejected=1,
+                                 coalesced=0, timeouts=0, active=0, queued=0))
+
+    async def test_timeout_releases_slot(self):
+        async def hang(url):
+            await asyncio.Event().wait()
+
+        async with WarmaneClient(":memory:", timeout=0.05) as client:
+            with patch.object(client._http, "get", side_effect=hang) as get, patch("warmane_tools.sdk.asyncio.sleep"):
+                with self.assertRaises(RequestTimeout):
+                    await client.get_character("Example")
+                get.side_effect = None
+                get.return_value = httpx.Response(200, json=SNAPSHOT)
+                await client.get_character("Example")
+                self.assertEqual(client.cache_info()["timeouts"], 1)
+
+    async def test_bulk(self):
+        for kwargs in (dict(timeout=float("nan")), dict(timeout=0), dict(max_queue=-1)):
+            with self.assertRaises(ValueError):
+                WarmaneClient(**kwargs)
+        with self.assertRaises(ValueError):
+            await self.client.get_characters(["Example", "../"])
+        self.get.assert_not_called()
+        self.get.side_effect = [httpx.Response(200, json=SNAPSHOT), httpx.Response(404)]
+        with patch("warmane_tools.sdk.asyncio.sleep"):
+            results = await self.client.get_characters(["Example", "Missing", "Example"])
+        self.assertEqual(list(results), ["Example", "Missing"])
+        self.assertIsInstance(results["Example"], Character)
+        self.assertIsInstance(results["Missing"], CacheMiss)
+        self.assertEqual(self.get.await_count, 2)
+
     async def test_one_call(self):
         with patch.dict("os.environ", WARMANE_DB=":memory:"), patch.object(
                 httpx.AsyncClient, "get", return_value=httpx.Response(200, json=SNAPSHOT)) as get:

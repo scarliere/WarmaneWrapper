@@ -14,6 +14,9 @@ cookies*.txt
 .DS_Store
 Thumbs.db
 
+# Generated local code graph
+graphify-out/
+
 # Python, tests and builds
 __pycache__/
 *.py[cod]
@@ -25,3 +28,5 @@ htmlcov/
 build/
 dist/
 *.egg-info/
+.ruff_cache/
+.mypy_cache/

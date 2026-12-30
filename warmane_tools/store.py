@@ -25,6 +25,13 @@ class Store:
         if str(path) != ":memory:":
             Path(path).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=10, check_same_thread=False)
+        try:
+            self._initialize()
+        except sqlite3.Error:
+            self.db.close()
+            raise
+
+    def _initialize(self):
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS cache(
                 url TEXT PRIMARY KEY, expires REAL, observed TEXT, body BLOB);
@@ -49,7 +56,7 @@ class Store:
                                 [(url, *entry) for url, entry in pending.items()])
             self.db.execute("DELETE FROM cache WHERE rowid IN (SELECT rowid FROM cache ORDER BY rowid DESC LIMIT -1 OFFSET 128)")
 
-    def reserve(self, origin):
+    def reserve(self, origin, timeout=0):
         # An expiring reservation prevents a crashed process from blocking the origin forever.
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
@@ -60,7 +67,7 @@ class Store:
                 return None, (row[1], row[2])
             token = uuid4().hex
             self.db.execute("INSERT OR REPLACE INTO limits VALUES (?,?,?,?,?)",
-                            (origin, now + wait + 120, token, "throttled", "Origin busy"))
+                            (origin, now + wait + max(120, timeout + 10), token, "throttled", "Origin busy"))
         return token, wait
 
     def release(self, origin, token, delay=10, status=None, reason=None):

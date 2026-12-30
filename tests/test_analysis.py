@@ -1,9 +1,14 @@
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 from warmane import Warmane
 from warmane_tools import analysis
 from tests.test_warmane import IDENTITY, response
+
+
+# Mocked pacing must still give each history observation a distinct time.
+OBSERVATIONS = [datetime(2026, 1, 1, second=s, tzinfo=timezone.utc) for s in (0, 10, 20)]
 
 
 class AnalysisTests(unittest.TestCase):
@@ -26,7 +31,9 @@ class AnalysisTests(unittest.TestCase):
         self.assertRaises(ValueError,analysis.lockouts,"not an export")
 
     @patch("warmane.core.time.sleep")
-    def test_guild_latest_only(self, sleep):
+    @patch("warmane_tools.provider.datetime")
+    def test_guild_latest_only(self, clock, sleep):
+        clock.now.side_effect = OBSERVATIONS
         with Warmane(":memory:") as c, patch.object(c.session,"get") as get:
             for guild in ("Test Guild", None):
                 identity = dict(IDENTITY,guild=guild)
@@ -70,7 +77,9 @@ class AnalysisTests(unittest.TestCase):
             self.assertFalse(c.history(**IDENTITY)["snapshots"])
 
     @patch("warmane.core.time.sleep")
-    def test_history(self, sleep):
+    @patch("warmane_tools.provider.datetime")
+    def test_history(self, clock, sleep):
+        clock.now.side_effect = OBSERVATIONS
         with Warmane(":memory:") as c, patch.object(c.session,"get") as get:
             for item in (1,2):
                 get.return_value = response(dict(character=IDENTITY, items=[{"itemId":item}], talents={}),cache="max-age=0")

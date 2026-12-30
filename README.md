@@ -1,8 +1,28 @@
 # Warmane Wrapper
 
+[MIT license](LICENSE) for the wrapper. Bundled dependencies retain their respective licenses.
+
 An async Python SDK for Discord bots and other Python applications, with a synchronous client, CLI and optional FastAPI service. Python 3.10+. No Warmane credentials or local server required.
 
 [SDK guide](docs/PYTHON_SDK.md) | [Discord example](examples/discord_bot.py) | [Operations](docs/OPERATIONS.md) | [Documentation](docs/README.md) | [Contributing](docs/CONTRIBUTING.md) | [Agent instructions](AGENTS.md)
+
+## Installation options
+
+From a checkout, use `python -m pip install .` for the SDK and CLI. The same package supports `".[discord]"` for the Discord extension, `".[api]"` for the local service or `".[all]"` for both. Installing an extra also installs the base package. See the [examples](examples/) and [release guide](docs/RELEASE.md). PyPI publication is pending.
+
+## Quick lookup
+
+Install from a local checkout with `python -m pip install .` or install the release wheel with `python -m pip install ./warmane_wrapper-0.7.0-py3-none-any.whl`. Then run any of these commands.
+
+```shell
+warmane Cylarin
+warmane Cylarin Icecrown
+warmane Cylarin --gear --talents
+warmane Cylarin --json
+warmane --version
+```
+
+Icecrown is the default. Use `python -m warmane` with the same arguments if the console script is outside PATH. [CLI guide](docs/CLI_PROPOSAL.md) covers profile URLs, output and errors.
 
 ## Python SDK
 
@@ -20,6 +40,8 @@ from warmane import get_character
 player = await get_character("Puredecay")
 print(player.name, player.gearscore, player.guild)
 ```
+
+For rosters, use `await client.get_characters(["Example", "Second"])`. Each name maps to a character or a lookup error. Use `client.cache_info()` to inspect queue and cache activity.
 
 For repeated lookups, reuse `WarmaneClient(realm="Lordaeron")`. A realm passed to a method overrides that default for just that call. See [the SDK guide](docs/PYTHON_SDK.md) for a runnable script.
 
@@ -68,7 +90,7 @@ python warmane.py site statistics
 python warmane.py site leaderboard guild Icecrown
 ```
 
-Each public record command prints a JSON array on stdout. Exit code 0 means every record succeeded, 1 means at least one record has issues and 2 means invalid arguments. Preserve successful records even on exit 1. Use [the unified model](docs/UNIFIED_DATA_SPEC.md) for field meanings. The evidence field is null on failures without data. Collector diagnostics appear in each record's issues.
+The explicit character command and quick lookup with `--json` print a JSON array on stdout. Exit code 0 means every record succeeded, 1 means at least one record has issues and 2 means invalid arguments. Preserve successful records even on exit 1. Use [the unified model](docs/UNIFIED_DATA_SPEC.md) for field meanings. The evidence field is null on failures without data. Collector diagnostics appear in each record's issues.
 
 ## Python
 

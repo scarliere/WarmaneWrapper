@@ -86,3 +86,37 @@
 ## Future CLI work
 
 - Recorded the [direct lookup proposal](CLI_PROPOSAL.md) and verified local links. CLI behavior remains unchanged.
+
+## Graphify
+
+- Built local HTML, JSON and report in graphify-out/. Verified 25 document coverage entries and exported endpoint integrity. Graph has 445 nodes, 1,015 edges and 18 communities. Raw extraction flagged external imports and repeated endpoints. Token usage unavailable.
+
+## 2026-12-30 SDK 0.4.0
+
+- Separated provider queues and SQLite access, retained cooldowns and shared reads, and allowed cache hits during busy periods. Added queue and HTTP limits, cache_info(), bulk lookup and Discord cog settings. Moved typed results into models.py and updated SDK and architecture guides.
+- Passed 23 unit and 18 SDK, Discord and API integration tests offline plus CLI help. Built the wheel and CPython 3.14 Windows x64 bundle. Checked both archives, ZIP SHA-256 and isolated bundle CLI and API startup checks.
+- No live provider, real Discord or load tests. Optional Discord dependencies remain separate.
+
+## 2026-12-30 Phase 5
+
+- Added opt-in structured SDK read logs, closed SQLite on initialization failure and mapped deeply nested provider input to InvalidResponse. Added offline burst, shutdown, outage, corruption, contention, expiry and recovery coverage. All 22 integration tests passed.
+- A tracemalloc simulation of 110 batches of 100 concurrent calls for one mocked character ended with zero inflight tasks and one HTTP call. Traced allocations after GC rose from 66,127 bytes at 1,000 calls to 79,821 at 11,000, with a 466,520-byte peak. This short check does not establish long-term memory stability.
+
+## 2026-12-30 Phase 6 and combined 0.6.0 release build
+
+- Added readable lookup by name, realm or validated Armory URL, gear, talents, full JSON, population alias and version output. Preserved explicit commands. Updated CLI, diagnostics, installation and SemVer 2.0.0 guidance. Package, SDK, CLI, API and client identifiers use one version.
+- Passed 27 offline unit and 22 integration tests, CLI help and git diff checks. Clean CPython 3.14 Windows x64 wheel install with api, discord and test extras passed pip check. Confirmed metadata, both CLI entry points, SDK and API report 0.6.0. Verified both archives and ZIP SHA-256. Bundle CLI and API startup checks passed.
+- Extended Phase 5 tracemalloc run to 12,000 batches of 100 calls for one mocked profile. One network mock, 11,999 cache hits, 1,188,000 coalesced calls and zero outstanding tasks. Traced peak 466,584 bytes and final 85,530 bytes after GC. No live provider or Discord load tests, cross-platform checks or publication.
+
+## 2026-12-30 Phase 7A local preparation, 0.7.0
+
+- Added the all runtime extra, Python 3.10 test dependency marker, package links and SDK type annotations. Added SemVer tag and changelog checks, source distribution builds, per-file checksums, CI, tag preparation, manual publication gates, Dependabot, contributor templates and security reporting guidance.
+- Added seven examples and installation, migration, troubleshooting and release instructions. All seven ran with mocked HTTP or local data. SchemaStore validation passed for CI, release, publish and Dependabot YAML.
+- Windows Python 3.10 and 3.14 each passed 28 unit and 22 integration tests. Fixed two clock-dependent history fixtures exposed by Windows 3.10. Starlette warned about legacy httpx on 3.10. CLI help, Ruff, mypy, Twine strict checks, clean wheel installation with all extras, pip check, archive checksums and bundle smoke checks passed. pip-audit found no known vulnerabilities in the resolved Windows 3.14 runtime set.
+- No live provider calls, hosted runs, push, tagging or publication. Python 3.11 through 3.13 and Linux/macOS execution remain unverified. License selection, release approvals, environment protections and trusted publisher setup remain for the owner.
+
+## 2026-12-30 Phase 7B preflight
+
+- Verified the public scarliere/WarmaneWrapper default branch matched local base 1defb4d. No remote release/0.7.0 branch, v0.7.0 tag or deployment environments were listed. Both index JSON endpoints returned 404 for warmane-wrapper, which does not reserve the name. Documented the two pending publisher configurations and GitHub settings links. No publication or remote configuration change during preflight.
+
+- Added the selected MIT license for Warmane Wrapper contributors and SPDX package metadata. Rebuilt the 0.7.0 wheel, source archive and Windows ZIP and verified the embedded license and each SHA-256 digest. All 28 unit tests, release notes validation and staged whitespace checks passed. The owner selected main for CI. Publication stays gated separately.

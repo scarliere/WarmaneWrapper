@@ -3,8 +3,8 @@
 Use Python 3.10 or newer. From a source checkout run `python -m pip install .`. From a release download the wheel and run the appropriate command for your project.
 
 ```text
-python -m pip install ./warmane_wrapper-0.3.1-py3-none-any.whl
-python -m pip install "./warmane_wrapper-0.3.1-py3-none-any.whl[discord]"
+python -m pip install ./warmane_wrapper-0.7.0-py3-none-any.whl
+python -m pip install "./warmane_wrapper-0.7.0-py3-none-any.whl[discord]"
 ```
 
 The second command adds discord.py. Pip installs dependencies into your Python environment. No API server, web login or Warmane credentials are needed. The standalone ZIP is for running the CLI and service. The package has not been published to PyPI.
@@ -45,14 +45,35 @@ async def main():
 asyncio.run(main())
 ```
 
-In an existing bot, await methods directly. Create one client per bot event loop, reuse it across commands and call `await client.aclose()` on shutdown. Avoid calling asyncio.run inside a command. HTTP requests use async HTTPX. SQLite operations and parsing run off the event loop. Reads are serialized per client. Concurrent calls for the same resource share a request, including calls for equipment and talents that use the same snapshot. Cancelling one waiter does not cancel that shared read. Closing waits for pending reads.
+In an existing bot, await methods directly. Create one client per bot event loop, reuse it across commands and call `await client.aclose()` on shutdown. Avoid calling asyncio.run inside a command. HTTP requests use async HTTPX. SQLite operations and parsing run off the event loop. Different providers can run concurrently. Each origin retains its ten-second cooldown. Concurrent calls for the same resource share a request, including calls for equipment and talents that use the same snapshot. Cancelling one waiter does not cancel that shared read. Closing waits for pending reads.
+
+### Bot queues and rosters
+
+Inside an async function, with a client shared across commands, handle failures per name.
+
+```python
+from warmane import WarmaneError
+
+results = await client.get_characters(["Example", "Second"])
+for name, result in results.items():
+    if isinstance(result, WarmaneError):
+        print(name, type(result).__name__)
+    else:
+        print(name, result.gearscore)
+print(client.cache_info())
+```
+
+Both `WarmaneClient(max_queue=8, timeout=25)` and the Discord `Armory` cog accept these defaults. Each provider allows one active request plus eight waiting requests. Set max_queue to zero to reject additional uncached requests immediately. Fresh cache hits and callers sharing a request bypass this limit. QueueFull inherits RateLimited and indicates local capacity. RequestTimeout inherits DataUnavailable. The timeout covers HTTP in seconds, excluding queue time and cooldown. Connection setup has an eight-second cap or the configured timeout if shorter.
+
+Bulk lookup validates names before sending requests and processes up to max_queue + 1 distinct names per batch. Concurrent bot traffic can still fill the queue. The synchronous cache_info() returns cumulative hits, misses (network attempts), coalesced callers, rejected requests and timeouts for this client. The active and queued counts are current totals across providers, including cooldown waits.
 
 ## Methods
 
-All methods below are awaited. Use name then optional realm, preserving spelling. All realm arguments default to the client realm. Use spec=2 to specify a UwU spec without passing a realm. For an example of the returned fields, see [the typed models](../warmane_tools/sdk.py).
+All methods below are awaited. Use name then optional realm, preserving spelling. All realm arguments default to the client realm. Use spec=2 to specify a UwU spec without passing a realm. For an example of the returned fields, see [the typed models](../warmane_tools/models.py).
 
 | Method | Result |
 | --- | --- |
+| get_characters(names, realm) | Ordered dictionary of distinct names, each mapped to Character or WarmaneError |
 | get_character(name, realm) | Character with name, realm, level, character_class, race, guild, gearscore, average_item_level, equipment, talents, updated_at, issues and raw snapshot |
 | get_equipment(name, realm) | Tuple of Equipment with array index, item_id, enchant_id, gem_ids and transmog_id. The index is provider order |
 | get_talents(name, realm) | Mapping of spec IDs to TalentBuild with name, talent_string, ranks and points. Ranks retain zero positions |
@@ -95,3 +116,19 @@ await self.add_cog(Armory(realm="Lordaeron"))
 The cog owns the reusable client, defers each interaction and sends an embed or a short error message. Removing the cog or closing the bot releases the client. The extension never syncs commands automatically. If your bot already has a /character command, use the SDK in its handler.
 
 For a new bot, [the runnable example](../examples/discord_bot.py) uses a dedicated application and syncs its global command list on startup. Supply DISCORD_TOKEN through your environment and run `python examples/discord_bot.py` after installing the discord extra. Never commit a bot token.
+
+## Opt-in diagnostics
+
+Configure just the SDK logger in your application's logging setup. Each completed shared read emits one DEBUG record. The provider is a fixed base URL. Logs omit character names, request paths, response bodies and exception messages. Other libraries can log URLs independently.
+
+```python
+import logging
+
+logger = logging.getLogger("warmane.sdk")
+handler = logging.StreamHandler()
+handler.setFormatter(logging.Formatter("%(message)s %(provider)s %(outcome)s %(elapsed_ms)dms queued=%(queued)d"))
+logger.addHandler(handler)
+logger.setLevel(logging.DEBUG)
+```
+
+Elapsed time includes queueing and pacing. The outcome is ok, cancelled or an exception class. A corrupt SQLite database raises WarmaneError. Preserve the original file for recovery because it may also contain tracked history. A busy database can block storage operations up to ten seconds independently of the HTTP timeout.

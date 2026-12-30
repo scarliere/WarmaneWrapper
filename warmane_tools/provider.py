@@ -74,14 +74,14 @@ class Request:
         self.delay = 10
         self.block = None
 
-    def begin(self):
+    def begin(self, timeout=0):
         cached = self.store.cached(self.url)
         if cached:
             self.observed, body = cached
             return body
         if self.base in self.blocked:
             raise Failure(*self.blocked[self.base])
-        self.token, self.wait = self.store.reserve(self.base)
+        self.token, self.wait = self.store.reserve(self.base, timeout)
         if not self.token:
             raise Failure(*self.wait)
         return None

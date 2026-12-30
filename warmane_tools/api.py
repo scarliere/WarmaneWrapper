@@ -8,9 +8,9 @@ from fastapi import Depends, FastAPI, Query, Response
 from html import escape
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from warmane import Warmane
+from warmane import Warmane, __version__
 
-app = FastAPI(title="Warmane Wrapper", version="0.3.1",
+app = FastAPI(title="Warmane Wrapper", version=__version__,
               description="Public reads and local history. Check status on each returned record.")
 log = logging.getLogger("uvicorn.error")
 

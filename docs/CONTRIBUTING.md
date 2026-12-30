@@ -27,4 +27,10 @@ Include the Python version, operation, sanitized status and a minimal synthetic 
 
 ## Build a Python release
 
-Run `python -B scripts/build_release.py` with the target interpreter and platform. Building needs pip, network access and compatible dependency wheels. The builder installs the wrapper with the api extra into a temporary directory, excludes console launchers and local origin metadata, and tests an extracted copy with system packages disabled. Use the universal wheel in dist/ for Python developers. Distribute the platform-specific ZIP and corresponding SHA-256 file from dist/. Do not include the addon, local database or test environment. Verify the hash with `Get-FileHash -Algorithm SHA256` on Windows.
+Install `python -m pip install build twine`, then run `python -B scripts/build_release.py` with the target interpreter and platform. Building needs pip, network access and compatible dependency wheels. The builder installs the wrapper with the api extra into a temporary directory, excludes console launchers and local origin metadata, and tests an extracted copy with system packages disabled. Use the universal wheel in dist/ for Python developers. Distribute the platform-specific ZIP and corresponding SHA-256 file from dist/. Do not include the addon, local database or test environment. Verify the hash with `Get-FileHash -Algorithm SHA256` on Windows.
+
+## Versioning
+
+Use [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Set the release number once in `warmane_tools.__version__`. Setuptools, `warmane.__version__`, the CLI and FastAPI use this value. Release builds use MAJOR.MINOR.PATCH with no leading zeros. Never change an already published version.
+
+The public contract covers documented imports, method signatures, returned models, CLI flags, JSON records, exit codes and service endpoints. During initial 0.x development, increment MINOR for features or breaking changes and PATCH for compatible fixes. Document any breaking changes. Starting with 1.0.0, increment MAJOR for incompatible changes, MINOR for compatible features and deprecations, and PATCH for compatible fixes. Reset lower fields to zero when incrementing a higher field.

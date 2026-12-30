@@ -7,8 +7,8 @@ from warmane import CacheMiss, RateLimited, WarmaneClient, WarmaneError
 
 
 class Armory(commands.Cog):
-    def __init__(self, *, realm: str = "Icecrown"):
-        self.client = WarmaneClient(realm=realm)
+    def __init__(self, *, realm: str = "Icecrown", max_queue: int = 8, timeout: float = 25):
+        self.client = WarmaneClient(realm=realm, max_queue=max_queue, timeout=timeout)
 
     async def cog_unload(self):
         await self.client.aclose()
