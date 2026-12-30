@@ -50,9 +50,9 @@ The builder stages package sources, README, packaging config and license files i
 
 1. CI runs the offline suites on Windows, Linux and macOS for Python 3.10 through 3.14. The quality job validates the changelog, runs lint and type checks, audits the resolved Python 3.14 Linux runtime dependencies with pip-audit and builds distributions. The audit contacts the package index. No CI job requires player or bot credentials.
 2. In Phase 7B, confirm licensing and redistribution rights, verify package name availability, protect release tags and review the exact commit. Push the reviewed tag only after authorization. The prepare workflow validates the tag, reruns CI and uploads internal artifacts. It builds CPython 3.14 bundles on each runner OS and selects one universal wheel and source archive from Linux.
-3. Before enabling publication, configure GitHub environments named testpypi and pypi with required reviewers, prevent self-approval and restrict deployment to protected release tags. Configure a [trusted publisher](https://docs.pypi.org/trusted-publishers/) on each index for the actual owner, repository, publish.yml and corresponding environment. Twine uses short-lived OIDC credentials. Never commit upload tokens.
-4. Only after those controls are verified, set the repository Actions variable ENABLE_PUBLISHING to true. Manually dispatch Publish approved release on the matching tag, entering that tag as confirmation. The run rebuilds and checks artifacts from the tag. Inspect this run's artifacts before approval. TestPyPI and PyPI consume the same files from this run.
-5. Approve TestPyPI first. Verify the uploaded wheel in a disposable environment, compare SHA-256 values, and test installation and CLI output. Approve production only after verification. GitHub release creation follows successful PyPI upload, combining the changelog section with generated release notes and attaching distributions, bundles and checksums. Disable ENABLE_PUBLISHING afterward.
+3. Before enabling publication, verify that both environments allow only tags matching `v*`. TestPyPI uploads automatically after a confirmed dispatch and successful checks. Production PyPI requires approval by scarliere. The solo maintainer can approve their own production runs. Administrator bypass is disabled. The tag filter controls deployments only. Protect tag creation and changes separately. Configure a [trusted publisher](https://docs.pypi.org/trusted-publishers/) on each index for the actual owner, repository, publish.yml and corresponding environment. Twine uses short-lived OIDC credentials. Never commit upload tokens.
+4. Only after those controls are verified, set the repository Actions variable ENABLE_PUBLISHING to true. Manually dispatch Publish approved release on the matching tag, entering that tag as confirmation. The run rebuilds and checks artifacts from the tag. Dispatch authorizes a public upload to TestPyPI. Inspect this run's artifacts before approving production. TestPyPI and PyPI consume the same files from this run.
+5. After automatic TestPyPI publication, verify the uploaded wheel in a disposable environment, compare SHA-256 values, and test installation and CLI output. Approve production only after verification. GitHub release creation follows successful PyPI upload, combining the changelog section with generated release notes and attaching distributions, bundles and checksums. Turn off ENABLE_PUBLISHING as soon as the prepare job starts. The switch gates dispatch and does not cancel a run already admitted.
 
 ## Publisher configuration for scarliere/WarmaneWrapper
 
@@ -70,6 +70,16 @@ Use separate accounts on each index and configure each pending publisher while s
 Use [repository environments](https://github.com/scarliere/WarmaneWrapper/settings/environments) for deployment approvals and [Actions variables](https://github.com/scarliere/WarmaneWrapper/settings/variables/actions) for the final switch. If self-review is blocked, a second eligible reviewer must be available before starting the dispatch. Leave the switch unset until both protection rules have been checked. The publishing workflow must be on the default branch and on the reviewed tag.
 
 See [GitHub environment controls](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) and [PyPI pending publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
+
+## Automatic retries
+
+[Retry transient CI failures](../.github/workflows/retry.yml) watches completed CI and Prepare release runs. It uses the default branch [retry script](../scripts/retry_ci.py) and never checks out a triggering pull request. The publishing workflow is excluded in full, including its nested preparation jobs.
+
+A failed run qualifies when GitHub reports runner acquisition or infrastructure errors, or a checkout, Python setup or pip install step reports a recognized network error. Ordinary test, quality and dependency audit failures, manual cancellations and unidentified errors do not qualify. The workflow waits five minutes, checks that the original attempt is still current, then requests a rerun. A queued job must finish before the retry policy applies.
+
+The budget is three retries per run, ending at attempt 4. Manual reruns also consume attempt numbers. If all failures qualify, GitHub reruns failed jobs and their dependents. For mixed failures, the script targets one eligible job per attempt so unrelated failures are preserved. [GitHub rerun semantics](https://docs.github.com/en/rest/actions/workflow-runs#re-run-failed-jobs-from-a-workflow-run) apply. To stop a pending retry, cancel the retry workflow during the delay.
+
+Check the original run's attempt number with `gh run view RUN_ID --json attempt,status,conclusion`. A retry may still wait for a hosted runner. After the cap, inspect annotations and resolve the issue before manually starting a new run.
 
 ## Troubleshooting
 
