@@ -16,7 +16,7 @@ jobs:
       - run: |
           test "$GITHUB_REF_TYPE" = tag
           python scripts/release_notes.py "$GITHUB_REF_NAME" > notes.md
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: release-notes
           path: notes.md
@@ -42,12 +42,12 @@ jobs:
       - run: python scripts/build_release.py
       - run: python -m twine check --strict dist/*.whl dist/*.tar.gz
         shell: bash
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: bundle-${{ matrix.os }}
           path: dist/*.zip*
           if-no-files-found: error
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux'
         with:
           name: python-packages
