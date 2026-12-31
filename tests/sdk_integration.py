@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 from tests.test_analysis import GUILD_HTML
+from tests.test_warmane import ARMORY_PROFILE
 from pathlib import Path
 from unittest.mock import patch
 
@@ -42,7 +43,7 @@ class SDKTests(unittest.IsolatedAsyncioTestCase):
         guild = await self.client.get_guild("Example Guild")
         self.assertFalse(guild.complete)
         self.assertEqual(len(guild.members), 1)
-        with self.assertRaises(DataUnavailable):
+        with self.assertRaisesRegex(DataUnavailable, "VARIAN"):
             await self.client.get_guild_roster("Example Guild")
 
     async def test_burst_and_shutdown(self):
@@ -149,7 +150,7 @@ class SDKTests(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(entered.wait(), 2)
                     await asyncio.wait_for(client.get_character("Example"), 2)
                     await asyncio.wait_for(client.get_uwu_logs("Example", spec=2), 2)
-                    with self.assertRaises(QueueFull):
+                    with self.assertRaisesRegex(QueueFull, "GALLYWIX"):
                         await asyncio.wait_for(client.get_character("Other"), 2)
                     self.assertEqual(client.cache_info()["active"], 1)
                 finally:
@@ -179,13 +180,13 @@ class SDKTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await self.client.get_characters(["Example", "../"])
         self.get.assert_not_called()
-        self.get.side_effect = [httpx.Response(200, json=SNAPSHOT), httpx.Response(404)]
+        self.get.side_effect = [httpx.Response(200, json=SNAPSHOT), httpx.Response(404), httpx.Response(404)]
         with patch("warmane_tools.sdk.asyncio.sleep"):
             results = await self.client.get_characters(["Example", "Missing", "Example"])
         self.assertEqual(list(results), ["Example", "Missing"])
         self.assertIsInstance(results["Example"], Character)
         self.assertIsInstance(results["Missing"], CacheMiss)
-        self.assertEqual(self.get.await_count, 2)
+        self.assertEqual(self.get.await_count, 3)
 
     async def test_one_call(self):
         with patch.dict("os.environ", WARMANE_DB=":memory:"), patch.object(
@@ -243,6 +244,7 @@ class SDKTests(unittest.IsolatedAsyncioTestCase):
         self.get.return_value = httpx.Response(200, json=SNAPSHOT)
         player = await self.client.get_character(**KEY)
         self.assertIsInstance(player, Character)
+        self.assertEqual(player.source, "raiding")
         self.assertEqual((player.gearscore, player.guild), (5300,"Example guild"))
         self.assertEqual(player.equipment[0].gem_ids, (55,None,None))
         self.assertEqual(player.talents["spec1"].ranks, (0,0,2,1))
@@ -278,8 +280,109 @@ class SDKTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(progress.achievements),1)
         self.assertTrue(progress.achievements[0].earned)
 
+    async def test_local_reservation_countdown(self):
+        from warmane_tools.provider import RAIDING
+        from warmane_tools.store import Store
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "shared.db"
+            store = Store(path)
+            try:
+                with patch("warmane_tools.store.time.time", return_value=1000):
+                    token, _ = store.reserve(RAIDING)
+                async with WarmaneClient(path) as client:
+                    with patch.object(client._http, "get", return_value=httpx.Response(200, json=SNAPSHOT)) as get:
+                        with patch("warmane_tools.store.time.time", return_value=1073.8):
+                            with self.assertRaises(RateLimited) as caught:
+                                await client.get_character("Example")
+                        self.assertEqual(caught.exception.code, "CHROMIE")
+                        self.assertEqual(caught.exception.retry_after, 47)
+                        self.assertIn("local lookup", str(caught.exception))
+                        self.assertIn("Retry in 47 seconds", str(caught.exception))
+                        get.assert_not_awaited()
+                        store.release(RAIDING, token, delay=0)
+                        self.assertEqual((await client.get_character("Example")).name, "Example")
+            finally:
+                store.db.close()
+
+    async def test_http_rate_limit_countdown(self):
+        self.get.return_value = httpx.Response(429, headers={"Retry-After": "45"})
+        for now, seconds in [(1000, 45), (1015, 30), (1046, None)]:
+            with patch("warmane_tools.provider.time.time", return_value=now):
+                with self.assertRaises(RateLimited) as caught:
+                    await self.client.get_character("Example")
+            self.assertEqual(caught.exception.code, "NOZDORMU")
+            self.assertEqual(caught.exception.retry_after, seconds)
+            self.assertIn("HTTP 429", str(caught.exception))
+        self.get.assert_awaited_once()
+
+    async def test_armory_fallback(self):
+        self.get.side_effect = [httpx.Response(404), httpx.Response(200, text=ARMORY_PROFILE,
+                                headers={"content-type": "text/html", "cache-control": "max-age=60"}),
+                                httpx.Response(404)]
+        plain, player = await asyncio.gather(self.client.get_character("Example"),
+                                            self.client.get_character("Example", include_stats=True))
+        self.assertEqual(self.get.await_count, 2)
+        self.assertEqual(self.get.await_args.args[0],
+                         "https://armory.warmane.com/character/Example/Icecrown/profile")
+        self.assertEqual((player.source, player.name, player.realm), ("armory", "Example", "Icecrown"))
+        self.assertEqual((player.race, player.character_class, player.level), ("Blood Elf", "Death Knight", 80))
+        self.assertEqual((player.gearscore, player.average_item_level, player.talents, player.updated_at),
+                         (None, None, None, None))
+        item = player.equipment[0]
+        self.assertEqual((item.index, item.item_id, item.enchant_id, item.transmog_id), (1, 51286, 3817, 12))
+        self.assertEqual(item.gem_ids, (3628, None, 3525))
+        self.assertEqual(item.source, "armory")
+        self.assertIsNone(plain.equipment[0].gem_stats)
+        self.assertIn("Armor Penetration", item.gem_stats[2])
+        self.assertEqual(player.raw["specializations"], {"Frost": "0 / 71 / 0"})
+        with patch("warmane_tools.sdk.asyncio.sleep"):
+            self.assertEqual((await self.client.get_character("Example")).source, "armory")
+        self.assertEqual(self.get.await_count, 3)
+
+    async def test_unavailable_armory_gear_is_unknown(self):
+        page = ARMORY_PROFILE.replace("item-model", "hidden")
+        self.get.side_effect = [httpx.Response(404), httpx.Response(200, text=page,
+                                headers={"content-type": "text/html"})]
+        player = await self.client.get_character("Example")
+        self.assertIsNone(player.equipment)
+        self.assertEqual(player.level, 80)
+
+    async def test_fallback_respects_armory_limit(self):
+        self.get.side_effect = [httpx.Response(404), httpx.Response(429, headers={"Retry-After": "90"})]
+        with self.assertRaises(RateLimited) as caught:
+            await self.client.get_character("Example")
+        self.assertEqual(caught.exception.retry_after, 90)
+        self.assertEqual(self.get.await_count, 2)
+
+    async def test_snapshot_cache_miss(self):
+        self.get.return_value = httpx.Response(404)
+        with self.assertRaises(CacheMiss) as caught:
+            await self.client.get_character("Example", "Realm Two")
+        self.assertEqual(caught.exception.code, "MAIEV")
+        self.assertIn("Example on Realm Two (HTTP 404)", str(caught.exception))
+        self.assertTrue(caught.exception.__suppress_context__)
+        with patch("warmane_tools.sdk.asyncio.sleep"), self.assertRaisesRegex(DataUnavailable, "VALEERA"):
+            await self.client.get_stats("Example", "Realm Two")
+
+    async def test_error_codes(self):
+        for reply, code in [
+            (httpx.Response(403), "GARROSH"),
+            (httpx.Response(503), "DEATHWING"), (httpx.Response(400), "SYLVANAS"),
+            (httpx.Response(302), "WRATHION"), (httpx.Response(200, text="html"), "KALECGOS"),
+            (httpx.Response(200, json={}), "YSERA"),
+            (httpx.Response(200, json=dict(character=dict(KEY, name="Other"))), "ONYXIA"),
+            (httpx.TimeoutException("timeout"), "JAINA"), (httpx.ConnectError("offline"), "THRALL"),
+        ]:
+            with self.subTest(code=code):
+                async with WarmaneClient(":memory:") as client:
+                    with patch.object(client._http, "get", side_effect=[reply]), self.assertRaises(WarmaneError) as caught:
+                        await client.get_character("Example")
+                    self.assertEqual(caught.exception.code, code)
+                    self.assertTrue(str(caught.exception).startswith(f"[{code}] "))
+
     async def test_errors(self):
-        for code, error in [(404,CacheMiss),(403,AccessDenied),(429,RateLimited),(500,DataUnavailable),
+        for code, error in [(403,AccessDenied),(429,RateLimited),(500,DataUnavailable),
                             (200,InvalidResponse)]:
             async with WarmaneClient(":memory:") as client:
                 with patch.object(client._http,"get",return_value=httpx.Response(code,json={})) as get:
@@ -297,10 +400,10 @@ class SDKTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.get.await_args.args[0].endswith("/Icecrown/Example/2"))
 
     async def test_invalid_input_and_shutdown(self):
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, "KHADGAR"):
             await self.client.get_character("../name","Test")
         await self.client.aclose()
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(RuntimeError, "TIRION"):
             await self.client.get_population()
         self.get.assert_not_called()
 

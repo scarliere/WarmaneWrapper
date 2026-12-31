@@ -4,9 +4,9 @@ Start with [the async SDK](PYTHON_SDK.md), the [Discord example](../examples/dis
 
 ## Quick start
 
-[Release and migration guide](RELEASE.md) | [Examples](../examples/) | [Changelog](../CHANGELOG.md) | [Security](../SECURITY.md)
+[Roadmap](ROADMAP.md) | [Release and migration guide](RELEASE.md) | [Examples](../examples/) | [Changelog](../CHANGELOG.md) | [Security](../SECURITY.md)
 
-[All commands](../commands.md) | [CLI quick lookup](CLI_PROPOSAL.md)
+[All commands](../commands.md) | [Error codes](ERRORS.md) | [CLI quick lookup](CLI_PROPOSAL.md)
 
 ## Running code and design
 

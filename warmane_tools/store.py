@@ -74,7 +74,7 @@ class Store:
             now = time.time()
             wait = max(0, row[0] - now) if row else 0
             if wait and row[1]:
-                return None, (row[1], row[2])
+                return None, (row[1], row[2], wait)
             token = uuid4().hex
             self.db.execute("INSERT OR REPLACE INTO limits VALUES (?,?,?,?,?)",
                             (origin, now + wait + max(120, timeout + 10), token, "throttled", "Origin busy"))
@@ -98,7 +98,7 @@ class Store:
             self.db.execute("INSERT OR IGNORE INTO observations VALUES(?,?,?,?,?,?,?)",
                             (identity["realm"].casefold(), identity["name"].casefold(),
                              record["resource"], record["observedAt"], record["sourceUpdatedAt"],
-                             guild, json.dumps(data, allow_nan=False)))
+                             guild, json.dumps(dict(data, source=record['source']), allow_nan=False)))
 
     def observations(self, name, realm, resource):
         rows = self.db.execute("""SELECT observed,updated,payload FROM observations

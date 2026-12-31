@@ -66,7 +66,7 @@ Use the same WARMANE_DB as the CLI. Open [Swagger](http://127.0.0.1:8000/docs), 
 | /references/glyphs | Reference dictionary |
 | /site/leaderboard?filters=guild&filters=Icecrown | Ordered board selection |
 
-Inspect individual record statuses even on HTTP 200. Total failures use HTTP 403, 404, 429, 502 or 503. Invalid inputs use 422. Derived operations return JSON objects on success and source records when the required data cannot be retrieved.
+A missing Raiding snapshot triggers a public [Armory profile lookup](PYTHON_SDK.md#profile-sources). Inspect source and individual record statuses even on HTTP 200. Total failures use HTTP 403, 404, 429, 502 or 503. Invalid inputs use 422. Derived operations return JSON objects on success and source records when the required data cannot be retrieved.
 
 ## Optional offline imports and addon
 

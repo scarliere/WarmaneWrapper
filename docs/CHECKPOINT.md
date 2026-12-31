@@ -189,3 +189,27 @@ The existing guild_profile parser extracted 54 unique characters from SNSD on Ic
 Added roster and guild --roster, sync Warmane.roster, async get_guild and get_guild_roster, typed results and expanded saved HTML parsing. Documented commands and SDK usage. The CLI and SDK read all 54 visible SNSD members on Icecrown with matching counts. Only one summary page is read. Larger guild pagination, other realms and custom leader titles remain unverified.
 
 Passed 46 offline unit and 26 integration tests, CLI help, mypy, targeted Ruff, release notes, package builds, bundle smoke checks, artifact checksums, strict Twine checks and temporary wheel imports and roster help. No push or publication.
+
+## 0.10.1 retry messages
+
+Confirmed a shared SQLite reservation in the installed 0.10.0 SDK and a successful character lookup after natural expiry. Added local reservation and HTTP 429 timing to shared errors, SDK retry_after and Discord replies. Kept pacing and suspensions intact. No automatic retries. Passed 46 offline unit tests, 28 integration tests, CLI help, targeted Ruff and mypy. HTTP 429 was tested with mocked responses only. No publication or global install.
+
+## 0.10.1 character cache misses
+
+Verified a public Icecrown Armory profile while Raiding returned HTTP 404 for the same character. Updated CLI, SDK and Discord guidance. Kept CacheMiss for snapshots and DataUnavailable for other 404s. Confirmed the new message live and passed 46 unit tests, 29 integration tests, CLI help, mypy, targeted Ruff and release notes checks. No fallback or automatic retries.
+
+## 0.11.0 named errors
+
+Folded the unreleased 0.10.1 changes into a minor version for the public ErrorCode catalog and errors command. Added 34 WoW character names and recovery guidance for handled failures and partial results. Kept SDK exception handling, retry timing, record statuses and HTTP statuses. Added the error reference, updated examples and verified every entry against offline CLI output.
+
+Passed 49 unit and 30 SDK, API and Discord integration tests, CLI help, release notes, mypy, targeted Ruff, distribution builds, checksums and strict Twine. Confirmed all 34 codes and CLI lookup from a temporary wheel install. Provider failures and Discord interactions were mocked. No push, publication or global installation.
+
+## 0.11.0 automatic Armory fallback
+
+Added an identity-checked Armory profile read after a Raiding snapshot 404. The sync and async clients use their existing request policies. The CLI, JSON, SDK, history and Discord identify the source. Unavailable values stay unknown. Verified the original public Sukidayo lookup on Icecrown, including 18 items and two specialization summaries. Only the snapshot falls back. Detailed progression, stats, gear set and talent rank coverage remains limited.
+
+Passed 55 unit and 34 integration tests, CLI help, release notes, mypy and targeted Ruff. Rebuilt the wheel, sdist and Windows bundle. Verified artifact checksums, strict Twine checks, bundle smoke tests and a mocked profile fallback in a temporary wheel install. Other realms and future Armory layouts remain unverified. No push, publication or user installation.
+
+## Roadmap and 0.11.0 release preparation
+
+Recorded proposed 0.12.0 through 1.0.0 milestones and six engineering improvements in [the roadmap](ROADMAP.md). Linked it from both README files. Verified that neither package index listed 0.11.0 before release. Hosted checks and publication remain pending at this commit.

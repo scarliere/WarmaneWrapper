@@ -1,7 +1,7 @@
 import argparse
 import asyncio
 
-from warmane import WarmaneClient, CacheMiss, RateLimited, WarmaneError
+from warmane import ErrorCode, InvalidInput, RateLimited, WarmaneClient, WarmaneError
 
 
 async def main():
@@ -12,12 +12,10 @@ async def main():
     async with WarmaneClient() as client:
         try:
             player = await client.get_character(args.name, args.realm)
-        except CacheMiss:
-            print("No provider snapshot available")
-        except RateLimited:
-            print("Provider or queue busy. Stop here.")
-        except WarmaneError as error:
-            print(type(error).__name__)
+        except RateLimited as error:
+            print(error)
+        except (InvalidInput, WarmaneError) as error:
+            print(error.code, ErrorCode[error.code].value)
         else:
             print(player.level)
 

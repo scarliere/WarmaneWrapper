@@ -5,6 +5,7 @@ Read [AGENTS.md](../AGENTS.md) first. Use this map to find the smallest relevant
 | Task | Implementation | Evidence or tests |
 | --- | --- | --- |
 | Async models and methods | [SDK](../warmane_tools/sdk.py), [models](../warmane_tools/models.py) and [exports](../warmane/__init__.py) | [SDK integration tests](../tests/sdk_integration.py) |
+| Named errors | [Catalog](../warmane_tools/errors.py), provider, SDK and CLI | [Reference](ERRORS.md) and [CLI tests](../tests/test_cli.py) |
 | Public guild roster | [Parser](../warmane_tools/analysis.py), [CLI](../warmane/core.py) and [SDK](../warmane_tools/sdk.py) | [Commands](../commands.md#guilds) and [fixtures](../tests/test_analysis.py). Keep local guild tracking separate. |
 | Release preparation | [Runbook](RELEASE.md), [builder](../scripts/build_release.py), [workflows](../.github/workflows/) | [Version checks](../tests/test_release.py) |
 | CLI shortcuts and package version | [CLI](../warmane/core.py), [version](../warmane_tools/__init__.py) | [CLI tests](../tests/test_cli.py), [command reference](../commands.md) |
@@ -17,7 +18,7 @@ Read [AGENTS.md](../AGENTS.md) first. Use this map to find the smallest relevant
 
 ## Facts that affect implementation
 
-- The provider path takes name before realm. Keep both in the lookup key. A missing Raiding snapshot does not imply the character is absent from Warmane.
+- The provider path takes name before realm. Keep both in the lookup key. Only a Raiding snapshot 404 triggers [Armory fallback](PYTHON_SDK.md#profile-sources). Keep source and unknown fields explicit.
 - A successful snapshot can emit a separate performance.summary. This comes from Raiding's cached UwU data. Its timestamp can differ from the character timestamp.
 - Preserve talentString leading zeros. The observed strings are class-specific examples. An Armory spec index, a loadout number and a performance spec ID cannot be joined by their numeric values.
 - HTML boards are filtered rankings. Do not infer a roster, raid history or character ownership from them. Archived fixtures provide parser evidence only.

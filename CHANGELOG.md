@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0]
+
+- Automatically read the public Armory profile on a Raiding snapshot cache miss. Character and equipment results identify their source. Missing scores, timestamps and talent ranks remain unknown.
+- Added named error codes, Python exception `code` fields, a public `ErrorCode` catalog and offline `warmane errors [NAME]` help. CLI and record issues carry a bracketed code. Use `warmane lookup Errors` for a character named Errors.
+- Explain missing Raiding snapshots and distinguish them from missing characters. Hide the duplicate internal traceback for expected cache misses.
+- Explain local request reservations and HTTP 429 cooldowns in SDK, CLI and Discord errors. Expose the remaining wait in seconds as `RateLimited.retry_after` when known.
+
 ## [0.10.0]
 
 - Added public Armory guild summaries and member tables with `warmane roster` and `warmane guild --roster`.

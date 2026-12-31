@@ -41,6 +41,7 @@ class Equipment:
     transmog_id: int | None
     enchant_stats: str | None = None
     gem_stats: tuple[str | None, ...] | None = None
+    source: str = "raiding"
 
     def with_stats(self) -> "Equipment":
         """Return a copy with offline bonus descriptions aligned to gem_ids."""
@@ -90,6 +91,7 @@ class Character:
     updated_at: str | None
     issues: tuple[str, ...]
     raw: dict[str, Any]
+    source: str = "raiding"
 
     def with_equipment_stats(self) -> "Character":
         if not self.equipment:
@@ -123,7 +125,7 @@ def _optional(value, kind):
     return value
 
 
-def _character(data, issues):
+def _character(data, issues, source="raiding"):
     identity = data["character"]
     guild = identity.get("guild")
     if isinstance(guild, dict):
@@ -137,7 +139,7 @@ def _character(data, issues):
             items.append(Equipment(index, _optional(item["itemId"], int),
                                    _optional(item.get("enchantId"), int),
                                    tuple(_optional(item.get(f"gemId{i}"), int) for i in (1, 2, 3)),
-                                   _optional(item.get("transmogId"), int)))
+                                   _optional(item.get("transmogId"), int), source=source))
         equipment = tuple(items)
     talents = None
     if isinstance(data.get("talents"), dict):
@@ -152,7 +154,7 @@ def _character(data, issues):
                      _optional(identity.get("class"), str), _optional(identity.get("race"), str),
                      _optional(guild, str), _optional(identity.get("gearScore"), int),
                      _optional(identity.get("averageItemLevel"), (int, float)), equipment, talents,
-                     data.get("updatedAt"), tuple(issues), data)
+                     data.get("updatedAt"), tuple(issues), data, source)
 
 
 def _progression(data, issues):

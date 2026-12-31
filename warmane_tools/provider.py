@@ -1,11 +1,13 @@
 """Provider contracts and cache policy shared by both transports."""
+import math
 import re
 import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 
 from warmane_tools import analysis
+from warmane_tools.errors import ErrorCode, IdentityMismatch, InvalidInput
 from warmane_tools.store import retry_seconds
 
 UWU = "https://uwu-logs.xyz/"
@@ -16,27 +18,29 @@ SECTIONS = {"snapshot": "", "stats": "/stats", "progression": "/achievements",
 
 def segment(value):
     if not isinstance(value, str) or not value.strip() or value in (".", "..") or re.search(r"[/\\%\x00-\x1f]", value):
-        raise ValueError("Expected a single nonempty path segment")
+        raise InvalidInput("Expected a single nonempty path segment")
     return quote(value, safe="")
 
 
 class Failure(Exception):
-    def __init__(self, status, reason):
+    def __init__(self, status, reason, code, retry_after=None):
+        self.code = code
         self.status = status
+        self.retry_after = retry_after
         super().__init__(reason)
 
 
 def validate_character(payload, key, section, issues):
     identity = payload["character"]
     if any(identity[k].casefold() != v.casefold() for k, v in key.items()):
-        raise ValueError("Character mismatch")
+        raise IdentityMismatch("Character mismatch")
     if payload.get("updatedAt") is not None and not isinstance(payload["updatedAt"], str):
         raise ValueError("Invalid update time")
     if section == "progression":
         if not all(isinstance(payload[k], bool) for k in ("available", "complete")):
             raise ValueError("Invalid coverage flags")
         if not payload["available"] or not payload["complete"]:
-            issues.append("Achievement coverage unavailable or incomplete")
+            issues.append(ErrorCode.CHO.message())
         if payload["available"] and not isinstance(payload["groups"], list):
             raise ValueError("Missing groups")
         analysis.progression(payload)
@@ -48,15 +52,16 @@ def validate_character(payload, key, section, issues):
             raise ValueError("Missing stats")
     else:
         if not isinstance(payload.get("items"), list) or not isinstance(payload.get("talents"), dict):
-            issues.append("Equipment or talent data incomplete")
+            issues.append(ErrorCode.UTHER.message())
         if payload.get("uwuLogs") is not None and not isinstance(payload["uwuLogs"], dict):
             payload.pop("uwuLogs")
-            issues.append("Invalid performance summary")
+            issues.append(ErrorCode.VOLJIN.message())
 
 
 def validate_uwu(data, name, realm):
-    if (data["name"].casefold() != name.casefold() or data["server"].casefold() != realm.casefold()
-            or not isinstance(data["bosses"], dict)):
+    if data["name"].casefold() != name.casefold() or data["server"].casefold() != realm.casefold():
+        raise IdentityMismatch("Unexpected UwU profile")
+    if not isinstance(data["bosses"], dict):
         raise ValueError("Unexpected UwU profile")
 
 
@@ -74,21 +79,41 @@ class Request:
         self.delay = 10
         self.block = None
 
+    def _failure(self, status, reason, wait):
+        if status != "throttled":
+            return Failure(status, reason + ". Stop requests to this provider.", ErrorCode.GARROSH)
+        host = urlsplit(self.base).hostname
+        if reason == "Origin busy":
+            message = (f"Another local lookup reserved {host}. No request was sent. "
+                       "The reservation may end sooner if that lookup finishes.")
+        else:
+            message = f"{host} returned HTTP 429 (too many requests)."
+            if self.block or self.base in self.blocked:
+                message += " This client remains suspended for that provider."
+        code = ErrorCode.CHROMIE if reason == "Origin busy" else ErrorCode.NOZDORMU
+        if wait <= 0:
+            return Failure(status, message, code)
+        seconds = math.ceil(wait)
+        unit = "second" if seconds == 1 else "seconds"
+        action = "Retry in" if reason == "Origin busy" else "Wait at least"
+        return Failure(status, f"{message} {action} {seconds} {unit}.", code, seconds)
+
     def begin(self, timeout=0):
         cached = self.store.cached(self.url)
         if cached:
             self.observed, body = cached
             return body
         if self.base in self.blocked:
-            raise Failure(*self.blocked[self.base])
+            status, reason, until = self.blocked[self.base]
+            raise self._failure(status, reason, until - time.time())
         self.token, self.wait = self.store.reserve(self.base, timeout)
         if not self.token:
-            raise Failure(*self.wait)
+            raise self._failure(*self.wait)
         return None
 
     def release(self):
         if self.block:
-            self.blocked[self.base] = self.block
+            self.blocked[self.base] = (*self.block, time.time() + self.delay)
         self.store.release(self.base, self.token, self.delay, *(self.block or (None, None)))
 
     def accept(self, response):
@@ -101,20 +126,33 @@ class Request:
             self.delay = 86400
             if code == 429:
                 self.delay = retry_seconds(response.headers.get("Retry-After"))
-                reason += "; Retry-After: " + response.headers.get("Retry-After", "unspecified")
             self.block = status, reason
-            raise Failure(status, reason)
+            raise self._failure(status, reason, self.delay)
         if code != 200:
-            miss = code == 404 and base == RAIDING and path.count("/") == 2 and path.startswith("character/")
-            raise Failure("cache_miss" if miss else "unavailable", f"HTTP {code}")
+            if code == 404 and base == RAIDING and path.count("/") == 2 and path.startswith("character/"):
+                _, name, realm = path.split("/")
+                raise Failure("cache_miss", (
+                    f"Raiding has no cached profile for {unquote(name)} on {unquote(realm)} (HTTP 404). "
+                    "The character may still exist. Check the name and realm on Warmane Armory. "
+                    "No retry time is available."
+                ), ErrorCode.MAIEV)
+            if code == 404:
+                error = ErrorCode.VALEERA
+            elif 300 <= code < 400:
+                error = ErrorCode.WRATHION
+            elif 500 <= code < 600:
+                error = ErrorCode.DEATHWING
+            else:
+                error = ErrorCode.SYLVANAS
+            raise Failure("unavailable", f"HTTP {code}. {error.value}", error)
         body = response.content
         if b"challenge-platform" in body.lower() and b"Just a moment" in body:
             self.delay = 86400
             self.block = ("denied", "Browser challenge")
-            raise Failure(*self.block)
+            raise self._failure(*self.block, self.delay)
         mime = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if mime != ("application/json" if base in (RAIDING, UWU) else "text/html"):
-            raise Failure("invalid", "Unexpected content type")
+            raise Failure("invalid", ErrorCode.KALECGOS.value, ErrorCode.KALECGOS)
         directives = {}
         for part in response.headers.get("Cache-Control", "").lower().split(","):
             key, _, value = part.strip().partition("=")

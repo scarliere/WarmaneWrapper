@@ -22,7 +22,10 @@ class StorageTests(unittest.TestCase):
                 b.reference("gems")
                 sleep.assert_called_once()
             with Warmane(path) as c, patch.object(c.session, "get") as get:
-                self.assertEqual(c.reference("glyphs")[0]["status"], "throttled")
+                row = c.reference("glyphs")[0]
+                self.assertEqual(row["status"], "throttled")
+                self.assertIn("HTTP 429", row["issues"][0])
+                self.assertIn("Wait at least", row["issues"][0])
                 get.assert_not_called()
 
     def test_inflight_lease(self):

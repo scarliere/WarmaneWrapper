@@ -3,11 +3,11 @@
 Use Python 3.10 or newer. From a source checkout run `python -m pip install .`. From a release download the wheel and run the appropriate command for your project.
 
 ```text
-python -m pip install ./warmane_wrapper-0.10.0-py3-none-any.whl
-python -m pip install "./warmane_wrapper-0.10.0-py3-none-any.whl[discord]"
+python -m pip install ./warmane_wrapper-0.11.0-py3-none-any.whl
+python -m pip install "./warmane_wrapper-0.11.0-py3-none-any.whl[discord]"
 ```
 
-The second command adds discord.py. Pip installs dependencies into your Python environment. No API server, web login or Warmane credentials are needed. The standalone ZIP is for running the CLI and service. The package has not been published to PyPI.
+The second command adds discord.py. Pip installs dependencies into your Python environment. No API server, web login or Warmane credentials are needed. The standalone ZIP is for running the CLI and service. For unreleased changes install from the repository root.
 
 ## One lookup
 
@@ -21,6 +21,23 @@ print(player.name, player.gearscore)
 
 Inside an async function use `player = await get_character("Puredecay")`. This helper closes its own client. Icecrown is the default realm. Pass a second argument for another realm.
 
+## Profile sources
+
+In 0.11.0, `get_character`, `get_characters` and equipment lookups automatically check the public Armory if the Raiding snapshot returns HTTP 404. The same behavior applies to the CLI, synchronous client, HTTP service and Discord character command. No new flags or credentials are needed.
+
+```python
+player = await client.get_character("Sukidayo", include_stats=True)
+print(player.source, player.name, player.level, player.character_class)
+if player.source == "armory":
+    print(player.raw.get("specializations"))
+    print(player.raw.get("professions"))
+```
+
+- `source` on `Character` and `Equipment` is `"raiding"` or `"armory"`. The synchronous record and CLI JSON carry the same source. Armory equipment indices follow the display order including empty positions.
+- Armory returns the displayed identity, guild when visible and equipment when readable. Its normalized `raw` includes `character.achievementPoints`, `specializations`, `professions`, `armoryStats` and `pvp`. These summaries retain the page labels and text. The wrapper does not infer individual talent ranks from tree totals.
+- Armory GearScore, average item level, full talents and provider update time are `None`. An unavailable section stays unknown. Dedicated methods like `get_talents` still raise `DataUnavailable` if the section is missing.
+- Only a snapshot cache miss triggers the second provider. Section requests for stats, achievements or saved gear sets remain independent. Timeouts, malformed responses, denials and rate limits never trigger fallback. Both origins follow the same caching and pacing rules. A cached Armory page can be reused after another Raiding miss.
+
 ## Reusing a client
 
 ```python
@@ -31,10 +48,10 @@ async def main():
     async with WarmaneClient(realm="Icecrown") as client:
         try:
             player = await client.get_character("Puredecay")
-        except CacheMiss:
-            print("No cached profile")
-        except RateLimited:
-            print("Provider busy")
+        except CacheMiss as error:
+            print(error)
+        except RateLimited as error:
+            print(error)
         except WarmaneError as error:
             print(error)
         else:
@@ -76,7 +93,7 @@ All methods below are awaited. Use name then optional realm, preserving spelling
 | get_guild(name, realm) | [Guild summary and visible members](#guilds) |
 | get_guild_roster(name, realm) | Tuple of GuildMember objects when counts match |
 | get_characters(names, realm) | Ordered dictionary of distinct names, each mapped to Character or WarmaneError |
-| get_character(name, realm) | Character with name, realm, level, character_class, race, guild, gearscore, average_item_level, equipment, talents, updated_at, issues and raw snapshot |
+| get_character(name, realm) | Character with source, name, realm, level, character_class, race, guild, gearscore, average_item_level, equipment, talents, updated_at, issues and raw snapshot |
 | get_equipment(name, realm) | Tuple of Equipment with provider index, original IDs and offline names. See [equipment names](#equipment-names) |
 | get_talents(name, realm) | Mapping of spec IDs to TalentBuild with name, talent_string, ranks and points. Ranks retain zero positions |
 | get_progression(name, realm) | Progression with available, complete, achievements, updated_at and issues. Use this for coverage-sensitive decisions |
@@ -118,13 +135,23 @@ For synchronous JSON-ready records use `client.roster("SNSD")` inside `with Warm
 
 ## Error handling and pacing
 
-- Invalid path inputs and explicit spec IDs raise ValueError. Reusing a closed client raises RuntimeError.
-- CacheMiss indicates a missing cached snapshot. It does not establish whether the character exists.
+Use `error.code` for program logic, `str(error)` for contextual text and `ErrorCode[error.code].value` for the general explanation. Import `ErrorCode` from `warmane`. See the [full code list and example](ERRORS.md).
+
+- Invalid path inputs and explicit spec IDs raise `InvalidInput` (a `ValueError`). Reusing a closed client raises `ClientClosed` (a `RuntimeError`).
+- `CacheMiss` means both the Raiding snapshot and Armory profile returned HTTP 404. Check spelling and realm. A double miss does not prove a character is absent. Armory denials, throttling and invalid profiles raise their own errors.
 - DataUnavailable covers missing sections, transport failures and unavailable upstream resources. InvalidResponse covers invalid provider data.
 - RateLimited and AccessDenied signal suspended or busy origins. Stop requesting that origin and respect Retry-After. A refused origin stays suspended on the same client. Do not spin up replacement clients to evade throttling.
 - All provider and storage exceptions above inherit WarmaneError. Do not echo upstream errors or tokens into public chat.
 
 The default database is shared with the CLI. Override it with `WarmaneClient(database="bot.sqlite3")` or WARMANE_DB. Cache directives can require a new request even for a recently viewed profile. Allow at least ten seconds between uncached reads per origin. Defer Discord interactions before doing a lookup.
+
+### Retry timing
+
+In 0.11.0, catch `RateLimited` and display `str(error)` directly. For a bot countdown use `error.retry_after`, the remaining seconds rounded up at the time of failure.
+
+- A local lookup reserved the provider. No HTTP request was sent by this call. The estimate is the remaining reservation time. The other lookup may finish earlier, and an interrupted lookup releases its slot on expiry.
+- HTTP 429 means the provider throttled requests. Respect the reported minimum wait. The current client stays suspended for that provider even after the timer expires.
+- `None` means no countdown is available, including a full local queue or a client still suspended after its cooldown. Do not automatically retry.
 
 ## Discord
 
@@ -164,7 +191,7 @@ Elapsed time includes queueing and pacing. The outcome is ok, cancelled or an ex
 
 ## Equipment names
 
-From 0.9.0, both `player.equipment` and `await client.get_equipment(name)` expose these read-only properties. The original IDs and raw snapshot are unchanged.
+From 0.9.0, both `player.equipment` and `await client.get_equipment(name)` expose these read-only properties. The original IDs are preserved. See [profile sources](#profile-sources) for the Armory representation.
 
 | ID | Display label |
 | --- | --- |

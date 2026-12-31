@@ -1,8 +1,8 @@
 # Warmane commands
 
-[Profiles](#profiles) | [Guilds](#guilds) | [Character data](#character-data) | [Analysis](#analysis) | [Realms](#realms) | [Rankings](#rankings) | [Local tools](#local-tools) | [Discord](#discord)
+[Profiles](#profiles) | [Guilds](#guilds) | [Character data](#character-data) | [Analysis](#analysis) | [Realms](#realms) | [Rankings](#rankings) | [Local tools](#local-tools) | [Errors](#errors) | [Discord](#discord)
 
-**Version 0.10.0** | For the latest changes before publication, run `python -m pip install .` in the repository root.
+**Version 0.11.0** | For the latest changes before publication, run `python -m pip install .` in the repository root.
 
 Install the published version with `python -m pip install warmane-wrapper`. Use `python -m warmane` if the shell can't find `warmane`. Run `warmane --version` to check the installed version.
 
@@ -15,6 +15,8 @@ warmane Cylarin --gear --talents
 warmane https://armory.warmane.com/character/Cylarin/Icecrown/profile
 ```
 
+From 0.11.0, the same lookup tries the public Armory if Raiding returns a snapshot 404. Try `warmane Sukidayo --gear`. Check `Source` in the terminal or `source` on each JSON record. Armory shows specialization totals when visible. Full talent ranks and GearScore remain unknown. If explicitly requested data is missing, the command keeps the profile and reports a partial result.
+
 Quick lookups default to **Icecrown**. A profile URL supplies its own realm. For a name that matches a command, use `warmane lookup NAME [REALM]`. In syntax examples, replace uppercase words and omit the brackets around optional arguments.
 
 | Add to `warmane NAME [REALM]` | Result |
@@ -23,7 +25,7 @@ Quick lookups default to **Icecrown**. A profile URL supplies its own realm. For
 | `--talents` | Build names, points and talent strings |
 | `--json` | Full records for scripts, including any separate performance summary |
 
-Starting in 0.9, `--gear` looks up English names offline. Add `--json` or `--export FILE` to include `itemName`, `enchantName`, `gemNames`, `transmogName`, `enchantStats` and `gemStats` alongside the original IDs. `--all` includes them too. A null label means the ID is absent or unresolved. Bonuses describe effects, including conditional ones. The CLI does not check meta gem activation or calculate totals. Plain `--json` preserves the provider fields.
+Starting in 0.9, `--gear` looks up English names offline. Add `--json` or `--export FILE` to include `itemName`, `enchantName`, `gemNames`, `transmogName`, `enchantStats` and `gemStats` alongside the original IDs. `--all` includes them too. A null label means the ID is absent or unresolved. Bonuses describe effects, including conditional ones. The CLI does not check meta gem activation or calculate totals. Plain `--json` keeps the Raiding fields or the normalized Armory data.
 
 ### Character shortcuts
 
@@ -53,7 +55,7 @@ An uncached `--all` can take over 30 seconds. It never enables tracking. If the 
 
 ## Guilds
 
-Public rosters require 0.10.0. Before publication, run `python -m pip install .` from the repository root. Icecrown is the default realm. Quote names with spaces.
+Public rosters require 0.10.0 or later. Icecrown is the default realm. Quote names with spaces.
 
 | Command | Result |
 | --- | --- |
@@ -145,8 +147,18 @@ Use `warmane lookup --help` for all character flags. Set `WARMANE_DB` to select 
 
 Install the [Discord extension](examples/discord_bot.py) and sync your bot's commands. Use `/character name:Cylarin` or `/character name:Cylarin realm:Icecrown`.
 
+## Errors
+
+| Command | Result |
+| --- | --- |
+| `warmane errors` | List all error codes and recovery steps offline |
+| `warmane errors maiev` | Explain one code, ignoring case |
+| `warmane lookup Errors` | Look up a character named Errors |
+
+See the [error reference](docs/ERRORS.md). The CLI and JSON issues include codes in brackets. For example, `[MAIEV]` indicates a Raiding cache miss that Armory could not resolve.
+
 ## Output and limits
 
-Exit codes are **0** for success, **1** for partial results or errors and **2** for invalid arguments. Check individual records for status, issues and timestamps. Cached profiles can be old. Uncached reads on the same provider are spaced at least ten seconds apart. Stop on denial or throttling.
+Exit codes are **0** for success, **1** for partial results or errors and **2** for invalid arguments. Check individual records for status, issues and timestamps. Cached profiles can be old. Uncached reads on the same provider are spaced at least ten seconds apart. A local reservation message shows when to retry and means this lookup sent no request. For HTTP 429, respect the minimum wait shown. Stop on access denial.
 
 [Quick start](README.md) | [Python SDK](docs/PYTHON_SDK.md) | [Operations](docs/OPERATIONS.md)

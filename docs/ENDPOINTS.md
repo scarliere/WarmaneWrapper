@@ -15,7 +15,7 @@ Evidence codes apply per row. **Page** means public navigation resolved in the w
 | GET / | Search and ladder previews, HTML | Page |
 | GET /ladder, /pveladder, /leaderboard | PvP, PvE and ranking HTML entry points. Filter serialization unknown | Page |
 | GET /api/character/{name}/{realm}/summary | Character JSON, distinct from rendered profile | [Source](https://github.com/joaquinmuzzi/GsChecker/blob/HEAD/src/functions/warmane.py) |
-| GET C/profile | HTML equipment, stats, recent achievements, PvP | [Source](https://github.com/scarliere/WarmaneAPI/blob/HEAD/warmane_api/parsers.py) |
+| GET C/profile | Live snapshot fallback for a Raiding 404. Public HTML identity, gear, specialization totals, professions, stats and PvP | [Source](https://github.com/scarliere/WarmaneAPI/blob/HEAD/warmane_api/parsers.py) |
 | GET C/talents | HTML spec containers, trees, ranks and glyphs | Source |
 | GET C/mounts-and-companions, C/reputation | HTML collections and standing | [Source](https://github.com/scarliere/WarmaneAPI/blob/HEAD/warmane_api/lookup.py) |
 | GET C/achievements, C/statistics | HTML category indexes and summaries | Source |

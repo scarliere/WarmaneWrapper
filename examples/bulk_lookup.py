@@ -12,7 +12,7 @@ async def main():
     async with WarmaneClient() as client:
         results = await client.get_characters(args.name, args.realm)
         for name, result in results.items():
-            print(name, type(result).__name__ if isinstance(result, WarmaneError) else result.gearscore)
+            print(name, result.code if isinstance(result, WarmaneError) else result.gearscore)
 
 
 if __name__ == "__main__":

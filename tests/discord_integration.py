@@ -7,6 +7,7 @@ import httpx
 from discord.ext import commands
 
 from tests.sdk_integration import SNAPSHOT
+from warmane import CacheMiss, RateLimited
 
 
 class DiscordTests(unittest.IsolatedAsyncioTestCase):
@@ -24,6 +25,14 @@ class DiscordTests(unittest.IsolatedAsyncioTestCase):
                 interaction.response.defer.assert_awaited_once()
                 embed = interaction.followup.send.await_args.kwargs["embed"]
                 self.assertIn("Icecrown", embed.title)
+                with patch.object(client, "get_character", side_effect=RateLimited("Retry in 47 seconds.")):
+                    await command.callback(command.binding, interaction, "Example")
+                interaction.followup.send.assert_awaited_with("[NOZDORMU] Retry in 47 seconds.")
+                with patch.object(client, "get_character", side_effect=CacheMiss("@everyone")):
+                    await command.callback(command.binding, interaction, "Example")
+                message = interaction.followup.send.await_args.args[0]
+                self.assertIn("[MAIEV]", message)
+                self.assertNotIn("@everyone", message)
                 await bot.unload_extension("warmane.discord")
                 self.assertIsNone(bot.tree.get_command("character"))
                 self.assertTrue(client._http.is_closed)

@@ -27,12 +27,12 @@ warmane --version
 | `warmane Cylarin Lordaeron` | Profile on another realm |
 | `warmane Cylarin --gear --talents` | Gear with enchant and gem bonuses, plus talent builds |
 | `warmane Cylarin --json` | Full records for scripts |
-| `warmane roster SNSD` | Public guild summary and members (0.10.0, [source install](https://github.com/scarliere/WarmaneWrapper/blob/main/commands.md#guilds)) |
+| `warmane roster SNSD` | Public guild summary and members |
 | `warmane population` | Realm populations |
 
 If your shell can't find `warmane`, use `python -m warmane` with the same arguments.
 
-[View all commands and options](https://github.com/scarliere/WarmaneWrapper/blob/main/commands.md)
+[View all commands and options](https://github.com/scarliere/WarmaneWrapper/blob/main/commands.md) | [Error codes](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/ERRORS.md)
 
 ## Python
 
@@ -41,10 +41,10 @@ import asyncio
 from warmane import get_character
 
 player = asyncio.run(get_character("Cylarin"))
-print(player.name, player.gearscore, player.guild)
+print(player.name, player.gearscore, player.guild, player.source)
 ```
 
-Inside an async function, use `await get_character("Cylarin")`. For repeated lookups, reuse a [WarmaneClient](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/PYTHON_SDK.md). Profiles can be cached, so check `player.updated_at` when freshness matters.
+Inside an async function, use `await get_character("Cylarin")`. For repeated lookups, reuse a [WarmaneClient](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/PYTHON_SDK.md). If Raiding has no cached snapshot, the wrapper checks the public Armory. See [profile sources](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/PYTHON_SDK.md#profile-sources) for field availability.
 
 ## Discord
 
@@ -64,4 +64,4 @@ Use `/character name:Cylarin` in Discord. [View the complete bot example](https:
 
 [Gear data by WoWSims](https://github.com/wowsims/wotlk) and [Raiding](https://armory.raiding.site/api)
 
-[Python examples](https://github.com/scarliere/WarmaneWrapper/tree/main/examples) | [Local API & tracking](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/OPERATIONS.md) | [Documentation](https://github.com/scarliere/WarmaneWrapper/tree/main/docs) | [Contributing](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/CONTRIBUTING.md)
+[Python examples](https://github.com/scarliere/WarmaneWrapper/tree/main/examples) | [Local API & tracking](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/OPERATIONS.md) | [Documentation](https://github.com/scarliere/WarmaneWrapper/tree/main/docs) | [Roadmap](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/ROADMAP.md) | [Contributing](https://github.com/scarliere/WarmaneWrapper/blob/main/docs/CONTRIBUTING.md)

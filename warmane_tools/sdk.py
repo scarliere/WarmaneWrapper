@@ -13,6 +13,7 @@ import httpx
 
 from scripts.all_possible_data.api_client import ARM, WEB, Client as Collector
 from warmane_tools import __version__, analysis
+from warmane_tools.errors import ClientClosed, ErrorCode, IdentityMismatch, InvalidInput, WarmaneError
 from warmane_tools.models import (
     Achievement, Character, Equipment, Guild, GuildMember, Progression, TalentBuild, _character, _progression,
 )
@@ -26,36 +27,43 @@ log = logging.getLogger("warmane.sdk")
 DEFAULT_REALM = "Icecrown"
 
 
-class WarmaneError(Exception):
-    """A provider or local storage failure."""
-
-
 class CacheMiss(WarmaneError):
-    """The provider has no cached snapshot. Character existence is unknown."""
+    """Neither Raiding nor Armory supplied a profile. Character existence is unknown."""
+    default_code = ErrorCode.MAIEV
 
 
 class AccessDenied(WarmaneError):
     """An origin refused access or presented a challenge."""
+    default_code = ErrorCode.GARROSH
 
 
 class RateLimited(WarmaneError):
-    """A provider is throttled or another process is using this origin."""
+    """A provider or local reservation is busy. retry_after is in seconds when known."""
+    default_code = ErrorCode.NOZDORMU
+
+    def __init__(self, *args, retry_after: int | None = None, code: ErrorCode | None = None):
+        super().__init__(*args, code=code)
+        self.retry_after = retry_after
 
 
 class QueueFull(RateLimited):
     """The local waiting queue for this origin is at capacity."""
+    default_code = ErrorCode.GALLYWIX
 
 
 class InvalidResponse(WarmaneError):
     """The response could not be interpreted safely."""
+    default_code = ErrorCode.YSERA
 
 
 class DataUnavailable(WarmaneError):
     """Requested data is absent or the provider could not be reached."""
+    default_code = ErrorCode.SYLVANAS
 
 
 class RequestTimeout(DataUnavailable):
     """The upstream HTTP request exceeded its time budget."""
+    default_code = ErrorCode.JAINA
 
 
 class WarmaneClient:
@@ -65,9 +73,9 @@ class WarmaneClient:
                  max_queue: int = 8, timeout: float = 25):
         segment(realm)
         if type(max_queue) is not int or max_queue < 0:
-            raise ValueError("max_queue must be a nonnegative integer")
+            raise InvalidInput("max_queue must be a nonnegative integer", code=ErrorCode.MEDIVH)
         if type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0:
-            raise ValueError("timeout must be a positive finite number")
+            raise InvalidInput("timeout must be a positive finite number", code=ErrorCode.MEDIVH)
         self.realm = realm
         self._max_queue = max_queue
         self._timeout = timeout
@@ -79,7 +87,7 @@ class WarmaneClient:
         self._locks = {base: asyncio.Lock() for base in (RAIDING, UWU, WEB, ARM)}
         self._pending: Counter[str] = Counter()
         self._counts = dict(hits=0, misses=0, coalesced=0, rejected=0, timeouts=0)
-        self._blocked: dict[str, tuple[str, str]] = {}
+        self._blocked: dict[str, tuple[str, str, float]] = {}
         self._inflight: dict[tuple[str, str], asyncio.Task[Any]] = {}
         self._closed = False
 
@@ -90,7 +98,7 @@ class WarmaneClient:
 
     async def __aenter__(self):
         if self._closed:
-            raise RuntimeError("Client closed")
+            raise ClientClosed()
         return self
 
     async def __aexit__(self, *args):
@@ -107,7 +115,7 @@ class WarmaneClient:
 
     async def _read(self, base, path, parse):
         if self._closed:
-            raise RuntimeError("Client closed")
+            raise ClientClosed()
         key = (base, path)
         task = self._inflight.get(key)
         if task is None:
@@ -144,7 +152,7 @@ class WarmaneClient:
                 return await asyncio.to_thread(parse, cached[1], [])
             if self._pending[base] > self._max_queue:
                 self._counts["rejected"] += 1
-                raise QueueFull("Local provider queue full")
+                raise QueueFull("Local request queue is full. Retry when a pending lookup finishes.")
             self._pending[base] += 1
             try:
                 async with self._locks[base]:
@@ -172,18 +180,22 @@ class WarmaneClient:
                     await asyncio.to_thread(self._store.save, request.pending)
             return result
         except Failure as exc:
-            kind = {"cache_miss": CacheMiss, "denied": AccessDenied, "throttled": RateLimited,
+            if exc.status == "throttled":
+                raise RateLimited(str(exc), retry_after=exc.retry_after, code=exc.code) from None
+            kind = {"cache_miss": CacheMiss, "denied": AccessDenied,
                     "invalid": InvalidResponse}.get(exc.status, DataUnavailable)
-            raise kind(str(exc)) from exc
+            raise kind(str(exc), code=exc.code) from None
         except (asyncio.TimeoutError, httpx.TimeoutException) as exc:
             self._counts["timeouts"] += 1
-            raise RequestTimeout("Provider request timed out") from exc
+            raise RequestTimeout() from exc
         except httpx.HTTPError as exc:
-            raise DataUnavailable("Network request failed") from exc
+            raise DataUnavailable(code=ErrorCode.THRALL) from exc
         except (sqlite3.Error, OSError) as exc:
-            raise WarmaneError("Local storage unavailable") from exc
+            raise WarmaneError() from exc
+        except IdentityMismatch as exc:
+            raise InvalidResponse(code=ErrorCode.ONYXIA) from exc
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError, OverflowError) as exc:
-            raise InvalidResponse("Unexpected provider response") from exc
+            raise InvalidResponse() from exc
 
     async def get_guild(self, name: str, realm: str | None = None) -> Guild:
         """Return the public guild summary and visible members in one read."""
@@ -204,7 +216,7 @@ class WarmaneClient:
         """Require a matching roster count. Use get_guild to inspect partial results."""
         guild = await self.get_guild(name, realm)
         if not guild.complete:
-            raise DataUnavailable("Incomplete guild roster. Use get_guild for visible members.")
+            raise DataUnavailable("Incomplete guild roster. Use get_guild for visible members.", code=ErrorCode.VARIAN)
         return guild.members
 
     async def _section(self, name, realm, section):
@@ -221,7 +233,24 @@ class WarmaneClient:
                 return _progression(data, issues)
             return data
 
-        return await self._read(RAIDING, path, parse)
+        try:
+            return await self._read(RAIDING, path, parse)
+        except CacheMiss as miss:
+            # Only the Raiding snapshot endpoint can signal CacheMiss.
+            missing = miss.args[0]
+
+        profile = path + "/profile"
+
+        def parse_armory(body, issues):
+            page = Collector.parse_page(body, profile, ARM)
+            return _character(analysis.armory_snapshot(page, name, realm), issues, "armory")
+
+        try:
+            return await self._read(ARM, profile, parse_armory)
+        except DataUnavailable as exc:
+            if exc.code == ErrorCode.VALEERA.name:
+                raise CacheMiss(missing + " Warmane Armory also returned HTTP 404.") from None
+            raise
 
     async def get_character(self, name: str, realm: str | None = None, *,
                             include_stats: bool = False) -> Character:
@@ -233,7 +262,7 @@ class WarmaneClient:
                              include_stats: bool = False) -> dict[str, Character | WarmaneError]:
         """Look up distinct names in order, retaining individual failures."""
         if isinstance(names, str):
-            raise ValueError("Pass an iterable of names, not a single name")
+            raise InvalidInput("Pass an iterable of names, not a single name")
         unique = list(dict.fromkeys(names))
         for name in unique:
             segment(name)
@@ -255,13 +284,13 @@ class WarmaneClient:
                             include_stats: bool = False) -> tuple[Equipment, ...]:
         items = (await self.get_character(name, realm, include_stats=include_stats)).equipment
         if items is None:
-            raise DataUnavailable("Equipment missing from snapshot")
+            raise DataUnavailable("Equipment missing from snapshot", code=ErrorCode.MAGNI)
         return items
 
     async def get_talents(self, name: str, realm: str | None = None) -> dict[str, TalentBuild]:
         talents = (await self.get_character(name, realm)).talents
         if talents is None:
-            raise DataUnavailable("Talents missing from snapshot")
+            raise DataUnavailable("Talents missing from snapshot", code=ErrorCode.MALFURION)
         return talents
 
     async def get_progression(self, name: str, realm: str | None = None) -> Progression:
@@ -270,7 +299,7 @@ class WarmaneClient:
     async def get_achievements(self, name: str, realm: str | None = None) -> tuple[Achievement, ...]:
         progress = await self.get_progression(name, realm)
         if not progress.available:
-            raise DataUnavailable("Achievements unavailable")
+            raise DataUnavailable("Achievements unavailable", code=ErrorCode.CHO)
         return progress.achievements
 
     async def get_stats(self, name: str, realm: str | None = None) -> dict[str, Any]:
@@ -285,10 +314,10 @@ class WarmaneClient:
         if spec is None:
             rank = (await self.get_character(name, realm)).raw.get("uwuLogs")
             if not rank or str(rank.get("specId")) not in ("1", "2", "3"):
-                raise DataUnavailable("No cached UwU spec. Supply spec=1, 2 or 3")
+                raise DataUnavailable("No cached UwU spec. Supply spec=1, 2 or 3", code=ErrorCode.VASHJ)
             spec = int(rank["specId"])
         if type(spec) is not int or spec not in (1, 2, 3):
-            raise ValueError("Expected UwU spec 1, 2 or 3")
+            raise InvalidInput("Expected UwU spec 1, 2 or 3")
 
         def parse(body, issues):
             data = json.loads(body)
@@ -301,7 +330,7 @@ class WarmaneClient:
         def parse(body, issues):
             page = Collector.parse_page(body, "", WEB)
             reader = _PopulationReader(issues)
-            return dict(reader.population(page), issues=issues)
+            return dict(reader.population(page), issues=[ErrorCode.ANDUIN.message(i) for i in issues])
 
         return await self._read(WEB, "", parse)
 

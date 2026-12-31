@@ -10,6 +10,20 @@ from warmane import Warmane
 IDENTITY = {"name": "Test", "realm": "Icecrown"}
 
 
+ARMORY_PROFILE = """<div id="page-content">
+<a class="active" href="/character/Example/Icecrown/profile">Profile</a>
+<div class="information-left"><div class="name">Example <span class="guild-name">
+<a href="/guild/Test/Icecrown/summary/Example">Test</a></span></div>
+<div class="level-race-class">Level 80 Blood Elf Death Knight, Icecrown</div></div>
+<div class="information-right"><div class="achievement-points">1,234</div></div>
+<div id="character-profile">
+<div class="item-model"><div class="item-slot"><a href="#self"></a></div>
+<div class="item-slot"><a rel="item=51286&amp;ench=3817&amp;gems=3628:0:3525&amp;transmog=12"></a></div></div>
+<div class="specialization"><div class="text">Frost <span class="value">0 / 71 / 0</span></div></div>
+<div class="pvpbasic"><div class="text">Total Kills <span class="value">12</span></div></div>
+</div></div>"""
+
+
 def response(data, status=200, cache="max-age=60"):
     r = requests.Response()
     r.status_code = status
@@ -44,8 +58,48 @@ class WrapperTests(unittest.TestCase):
         self.assertEqual(second[0]["observedAt"], first[0]["observedAt"])
         self.get.assert_called_once()
 
+    def test_no_fallback_for_section_misses_or_other_failures(self):
+        self.get.side_effect = [response({}, 404), response({}, 500), response({}, 429)]
+        self.assertEqual(self.client.character(**IDENTITY, sections=["stats"])[0]["status"], "unavailable")
+        self.assertEqual(self.client.character(**IDENTITY)[0]["status"], "unavailable")
+        self.assertEqual(self.client.character(**IDENTITY)[0]["status"], "throttled")
+        self.assertEqual(self.get.call_count, 3)
+        for call in self.get.call_args_list:
+            self.assertTrue(call.args[0].startswith("https://armory.raiding.site/"))
+
+    def test_armory_fallback_cache_and_tracking(self):
+        self.get.side_effect = [response({}, 404), response(ARMORY_PROFILE), response({}, 404)]
+        for _ in range(2):
+            row = self.client.character("Example", "Icecrown", track=True)[0]
+            self.assertEqual((row["status"], row["source"]), ("ok", "armory"))
+            self.assertIsNone(row["sourceUpdatedAt"])
+            self.assertIsNotNone(row["observedAt"])
+            self.assertEqual(row["data"]["character"]["guild"], "Test")
+            self.assertEqual(row["data"]["character"]["achievementPoints"], 1234)
+        self.assertEqual(self.get.call_count, 3)
+        snapshots = self.client.history("Example", "Icecrown")["snapshots"]
+        self.assertEqual([s["source"] for s in snapshots], ["armory"])
+
+    def test_armory_fallback_no_retention(self):
+        self.get.side_effect = [response({}, 404), response(ARMORY_PROFILE, cache="no-store")]
+        row = self.client.character("Example", "Icecrown", track=True)[0]
+        self.assertEqual(row["status"], "partial")
+        self.assertIn("ALEXSTRASZA", row["issues"][0])
+        self.assertEqual(self.client.store.cache_info()["entries"], 0)
+        self.assertEqual(self.client.history("Example", "Icecrown")["snapshots"], [])
+
+    def test_armory_fallback_failures(self):
+        for result, status in [(response(ARMORY_PROFILE.replace("Example", "Wrong")), "invalid"),
+                               (response(ARMORY_PROFILE.replace("Icecrown</div>", "Other</div>")), "invalid"),
+                               (response("<html></html>"), "invalid"), (response({}, 403), "denied")]:
+            with self.subTest(status=status):
+                self.get.side_effect = [response({}, 404), result]
+                row = self.client.character("Example", "Icecrown")[0]
+                self.assertEqual(row["status"], status)
+                self.assertIsNone(row["data"])
+
     def test_partial_progression_and_empty_gearsets(self):
-        self.get.side_effect = [response({}, 404),
+        self.get.side_effect = [response({}, 404), response({}, 404),
             response(dict(character=IDENTITY, available=True, complete=False, groups=[])),
             response(dict(character=IDENTITY, gearSets=[]))]
         rows = self.client.character(**IDENTITY, sections=["snapshot","progression","gearsets"])

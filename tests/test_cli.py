@@ -9,8 +9,8 @@ from tests.test_analysis import GUILD_HTML
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-from tests.test_warmane import response
-from warmane import __version__, main
+from tests.test_warmane import ARMORY_PROFILE, response
+from warmane import ErrorCode, __version__, main
 
 
 class CliTests(unittest.TestCase):
@@ -36,6 +36,7 @@ class CliTests(unittest.TestCase):
         code, out, _ = self.invoke("guild", "Example Guild", "Icecrown", "--roster", "--json")
         record = json.loads(out)[0]
         self.assertEqual((code, record["status"], record["data"]["complete"]), (1, "partial", False))
+        self.assertIn("[VARIAN]", record["issues"][0])
         self.assertEqual(record["data"]["rank_counts"], {"Guild Master": 1})
         self.assertEqual(json.loads(self.invoke("guild", "Example Guild", "Icecrown")[1])["members"], [])
         self.assertEqual(self.get.call_count, 2)
@@ -51,6 +52,41 @@ class CliTests(unittest.TestCase):
             except SystemExit as exc:
                 code = exc.code
         return code, out.getvalue(), err.getvalue()
+
+    def test_error_catalog(self):
+        guide = (Path(__file__).parents[1] / "docs" / "ERRORS.md").read_text(encoding="utf8")
+        code, out, err = self.invoke("errors")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out.splitlines(), [entry.message() for entry in ErrorCode])
+        for entry in ErrorCode:
+            with self.subTest(code=entry.name):
+                self.assertIn(f"| `{entry.name}` | {entry.value} |", guide)
+                self.assertEqual(self.invoke("errors", entry.name.lower()), (0, entry.message() + "\n", ""))
+        code, _, err = self.invoke("errors", "unknown")
+        self.assertEqual(code, 2)
+        self.assertIn("[KHADGAR]", err)
+        self.get.assert_not_called()
+
+    def test_damaged_gear_catalog(self):
+        from warmane_tools import gear
+
+        gear._catalog.cache_clear()
+        with patch.object(gear, "files") as files:
+            files.return_value.joinpath.return_value.read_bytes.return_value = b"broken"
+            code, _, err = self.invoke("Example", "--gear")
+        self.assertEqual(code, 1)
+        self.assertIn("[RHONIN]", err)
+        self.assertIn("Reinstall", err)
+
+    def test_error_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "saved.html"
+            self.assertIn("[HEMET]", self.invoke("inspect", "guild", str(target))[2])
+            target.write_text("invalid", encoding="utf8")
+            self.assertIn("[BRANN]", self.invoke("inspect", "guild", str(target))[2])
+            self.assertIn("[GAZLOWE]", self.invoke("Example", "--export", str(target))[2])
+        self.assertIn("[KHADGAR]", self.invoke("roster")[2])
+        self.get.assert_not_called()
 
     def test_sections_and_logs(self):
         identity = dict(name="Example", realm="Icecrown")
@@ -72,6 +108,7 @@ class CliTests(unittest.TestCase):
         code, out, _ = self.invoke("Example", "--logs")
         self.assertEqual(code, 1)
         self.assertEqual([r["status"] for r in json.loads(out)], ["ok", "unavailable"])
+        self.assertIn("[VASHJ]", json.loads(out)[1]["issues"][0])
         self.get.assert_called_once()
 
     def test_all(self):
@@ -211,6 +248,31 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.invoke("--version"), (0, f"warmane {__version__}\n", ""))
         self.get.assert_not_called()
 
+    def test_armory_fallback(self):
+        self.get.side_effect = [response({}, 404), response(ARMORY_PROFILE)] * 3
+        code, out, err = self.invoke("Example", "--gear")
+        self.assertEqual((code, err), (0, ""))
+        for text in ("Source armory", "GearScore unknown", "Frost  0 / 71 / 0",
+                     "Talent ranks unknown", "Fractured Cardinal Ruby", "Slot 1"):
+            self.assertIn(text, out)
+        code, out, _ = self.invoke("Example", "--json")
+        self.assertEqual(code, 0)
+        record = json.loads(out)[0]
+        self.assertEqual(record["source"], "armory")
+        self.assertIsNone(record["data"]["talents"])
+        code, out, err = self.invoke("Example", "--talents")
+        self.assertEqual(code, 1)
+        self.assertIn("[MALFURION]", err)
+
+    def test_fallback_no_store_reuses_page_for_pvp(self):
+        self.get.side_effect = [response({}, 404), response(ARMORY_PROFILE, cache="no-store")]
+        code, output, _ = self.invoke("Example", "--gear", "--pvp")
+        self.assertEqual(code, 0)
+        snapshot, pvp = json.loads(output)
+        self.assertEqual(pvp["data"], {"Total Kills": "12"})
+        self.assertEqual(pvp["observedAt"], snapshot["observedAt"])
+        self.assertEqual(self.get.call_count, 2)
+
     def test_partial_and_reserved_name(self):
         self.get.return_value = response(dict(character=dict(name="site", realm="Icecrown")))
         code, text, err = self.invoke("lookup", "site", "--gear")
@@ -221,3 +283,6 @@ class CliTests(unittest.TestCase):
         code, text, err = self.invoke("Example")
         self.assertEqual((code, text), (1, ""))
         self.assertIn("cache_miss", err)
+        self.assertIn("[MAIEV]", err)
+        self.assertIn("Raiding has no cached profile for Example on Icecrown (HTTP 404)", err)
+        self.assertIn("No retry time is available", err)

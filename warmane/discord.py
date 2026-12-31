@@ -3,7 +3,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from warmane import CacheMiss, RateLimited, WarmaneClient, WarmaneError
+from warmane import ErrorCode, RateLimited, WarmaneClient, WarmaneError
 
 
 class Armory(commands.Cog):
@@ -19,20 +19,19 @@ class Armory(commands.Cog):
         try:
             player = await self.client.get_character(name, realm)
         except ValueError:
-            await interaction.followup.send("Check the character and realm names.")
-        except CacheMiss:
-            await interaction.followup.send("No cached profile is available for this character.")
-        except RateLimited:
-            await interaction.followup.send("The armory is busy. Try again later.")
-        except WarmaneError:
-            await interaction.followup.send("The character lookup is unavailable right now.")
+            await interaction.followup.send(ErrorCode.KHADGAR.message())
+        except RateLimited as exc:
+            await interaction.followup.send(str(exc))
+        except WarmaneError as exc:
+            # Keep untrusted character names and mentions out of the channel.
+            await interaction.followup.send(ErrorCode[exc.code].message())
         else:
             embed = discord.Embed(title=f"{player.name} · {player.realm}", color=discord.Color.blue())
             for label, value in (("Class", player.character_class), ("Level", player.level),
                                  ("Guild", player.guild), ("GearScore", player.gearscore),
                                  ("Item level", player.average_item_level)):
                 embed.add_field(name=label, value=str(value) if value is not None else "Unknown")
-            embed.set_footer(text=f"Cached profile · {player.updated_at or 'Update time unknown'}")
+            embed.set_footer(text=f"{player.source} · {player.updated_at or 'Update time unknown'}")
             await interaction.followup.send(embed=embed)
 
 

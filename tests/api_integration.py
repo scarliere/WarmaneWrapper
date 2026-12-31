@@ -10,7 +10,7 @@ except ImportError as exc:
     raise unittest.SkipTest("Install the api and test extras") from exc
 
 from warmane import Warmane
-from tests.test_warmane import IDENTITY, response
+from tests.test_warmane import ARMORY_PROFILE, IDENTITY, response
 
 
 class ApiTests(unittest.TestCase):
@@ -33,13 +33,24 @@ class ApiTests(unittest.TestCase):
             result = self.http.get("/characters/Icecrown/Test")
             self.assertEqual(result.json()[0]["status"], "ok")
             self.assertEqual(result.headers["cache-control"], "no-store")
-            self.assertEqual(self.http.get("/characters/Icecrown/Test?section=garbage").status_code,422)
+            bad = self.http.get("/characters/Icecrown/Test?section=garbage")
+            self.assertEqual(bad.status_code, 422)
+            self.assertEqual(bad.headers["X-Warmane-Error"], "KHADGAR")
             self.assertEqual(self.http.get("/site/bad").status_code,422)
             get.assert_called_once()
 
+    def test_public_snapshot_fallback(self):
+        with patch.object(self.wrapper.session, "get", side_effect=[response({}, 404), response(ARMORY_PROFILE)]):
+            result = self.http.get("/characters/Icecrown/Example")
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json()[0]["source"], "armory")
+            self.assertIsNone(result.json()[0]["data"]["character"]["gearScore"])
+
     def test_cache_miss(self):
         with patch.object(self.wrapper.session,"get",return_value=response({},404)):
-            self.assertEqual(self.http.get("/characters/Icecrown/Test").status_code,404)
+            result = self.http.get("/characters/Icecrown/Test")
+            self.assertEqual(result.status_code, 404)
+            self.assertIn("[MAIEV]", result.json()[0]["issues"][0])
 
     def test_dashboard_and_readiness(self):
         board = self.http.get("/guilds/Icecrown/%3Ctest%3E/dashboard")

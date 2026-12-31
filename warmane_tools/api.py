@@ -4,11 +4,13 @@ import sqlite3
 import time
 from typing import Annotated, Literal
 
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi import Depends, FastAPI, Query, Response
 from html import escape
 from fastapi.responses import HTMLResponse, JSONResponse
 
-from warmane import Warmane, __version__
+from warmane import ErrorCode, Warmane, WarmaneError, __version__
 
 app = FastAPI(title="Warmane Wrapper", version=__version__,
               description="Public reads and local history. Check status on each returned record.")
@@ -33,15 +35,27 @@ async def log_request(request, call_next):
     return response
 
 
+@app.exception_handler(RequestValidationError)
+async def validation_failure(request, exc):
+    response = await request_validation_exception_handler(request, exc)
+    response.headers["X-Warmane-Error"] = ErrorCode.KHADGAR.name
+    return response
+
+
 @app.exception_handler(ValueError)
 async def bad_input(request, exc):
-    return JSONResponse({"detail": "Invalid lookup or unsupported input"}, status_code=422)
+    return JSONResponse({"detail": ErrorCode.KHADGAR.value, "code": ErrorCode.KHADGAR.name}, status_code=422)
+
+
+@app.exception_handler(WarmaneError)
+async def wrapper_failure(request, exc):
+    return JSONResponse({"code": exc.code, "detail": ErrorCode[exc.code].value}, status_code=503)
 
 
 @app.exception_handler(sqlite3.Error)
 @app.exception_handler(OSError)
 async def storage_failure(request, exc):
-    return JSONResponse({"detail": "Local storage unavailable"}, status_code=503)
+    return JSONResponse({"detail": ErrorCode.BOLVAR.value, "code": ErrorCode.BOLVAR.name}, status_code=503)
 
 
 def result(records, response):

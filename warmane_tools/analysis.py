@@ -1,18 +1,93 @@
 """Pure transformations. Missing data never counts as a failed achievement."""
 import re
 from collections import Counter
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from bs4 import BeautifulSoup
 
 from warmane_tools import gear
+from warmane_tools.errors import IdentityMismatch, InvalidInput
+
+
+def _check_profile(page, name, realm):
+    link = page.select_one('a.active[href$="/profile"]')
+    if not link or unquote(urlsplit(link["href"]).path).casefold() != f"/character/{name}/{realm}/profile".casefold():
+        raise IdentityMismatch("Unexpected Armory profile")
+
+
+def _armory_items(profile):
+    def item_id(value):
+        if value and re.fullmatch(r"[0-9]{1,10}", value):
+            return int(value) or None
+        return None
+
+    slots = profile.select(".item-model .item-slot")
+    if not slots:
+        return None
+    items = []
+    for slot in slots:
+        link = slot.select_one("a[rel]")
+        if not link:
+            if slot.select_one('a[href*="item="], img'):
+                return None  # A broken item link is not evidence of an empty slot.
+            items.append(None)
+            continue
+        fields = dict(parse_qsl("&".join(link["rel"])))
+
+        identifier = item_id(fields.get("item"))
+        if not identifier:
+            return None
+        row = dict(itemId=identifier)
+        for field, key in (("ench", "enchantId"), ("transmog", "transmogId")):
+            if field in fields:
+                row[key] = item_id(fields[field])
+        for index, gem in enumerate(fields.get("gems", "").split(":")[:3], 1):
+            if code := item_id(gem):
+                row[f"gemId{index}"] = code
+        items.append(row)
+    return items if any(items) else None
+
+
+def armory_snapshot(page, name, realm):
+    """Normalize only values displayed on the requested public profile."""
+    _check_profile(page, name, realm)
+    profile = page.select_one("#character-profile")
+    heading = page.select_one(".information-left .name")
+    details = page.select_one(".information-left .level-race-class")
+    if not profile or not heading or not details:
+        raise ValueError("Missing Armory character header")
+    displayed = heading.find(string=True, recursive=False)
+    match = re.fullmatch(r"Level (\d+) (.+?) (Death Knight|\w+), (.+)",
+                         " ".join(details.get_text(" ", strip=True).split()))
+    if not match or not displayed:
+        raise ValueError("Malformed Armory character header")
+    level, race, character_class, server = match.groups()
+    if displayed.strip().casefold() != name.casefold() or server.casefold() != realm.casefold():
+        raise IdentityMismatch("Armory header mismatch")
+    guild = heading.select_one('.guild-name a[href*="/guild/"]')
+    points = page.select_one(".information-right .achievement-points")
+    score = points.get_text(strip=True).replace(",", "") if points else ""
+    identity = {"name": displayed.strip(), "realm": server, "level": int(level),
+                "race": race, "class": character_class, "guild": guild.get_text(strip=True) if guild else None,
+                "achievementPoints": int(score) if score.isdecimal() else None,
+                "gearScore": None, "averageItemLevel": None}
+
+    def labels(section):
+        entries = {}
+        for value in profile.select(f".{section} .text .value"):
+            label = value.find_previous_sibling(string=lambda text: text and text.strip())
+            if label and value.get_text(strip=True):
+                entries[label.strip()] = " ".join(value.stripped_strings)
+        return entries or None
+
+    return dict(character=identity, items=_armory_items(profile), talents=None, updatedAt=None,
+                specializations=labels("specialization"), professions=labels("profskills"),
+                armoryStats=labels("character-stats"), pvp=labels("pvpbasic"))
 
 
 def armory_pvp(page, name, realm):
     """Keep the labels and displayed values from the public profile."""
-    link = page.select_one('a.active[href$="/profile"]')
-    if not link or unquote(urlsplit(link["href"]).path).casefold() != f"/character/{name}/{realm}/profile".casefold():
-        raise ValueError("Unexpected Armory profile")
+    _check_profile(page, name, realm)
     summary = page.select_one("#character-profile .pvpbasic")
     if summary is None:
         return None
@@ -29,7 +104,7 @@ def armory_pvp(page, name, realm):
 def decode_talents(encoded):
     """Return ranks by one-based provider position, preserving zero ranks."""
     if not isinstance(encoded, str) or not re.fullmatch(r"[0-9]{1,512}", encoded):
-        raise ValueError("Invalid talent string")
+        raise InvalidInput("Invalid talent string")
     return [{"position": i, "rank": int(rank)} for i, rank in enumerate(encoded, 1)]
 
 
@@ -80,7 +155,7 @@ def guild_profile(html, guild=None, realm=None):
     points = re.search(r"([\d,]+)\s+PVE Points?", text, re.I)
     if guild is not None and ((name or "").casefold() != guild.casefold()
                               or (server or "").casefold() != realm.casefold()):
-        raise ValueError("Unexpected Armory guild")
+        raise IdentityMismatch("Unexpected Armory guild")
     members = []
     seen = set()
     body = soup.select_one("#data-table-list")
@@ -167,7 +242,7 @@ def analyze(snapshot, enchants=None, gems=None, *, include_stats=False):
             builds[spec] = dict(name=entry.get("name"), points=sum(n["rank"] for n in nodes), nodes=nodes)
     items = snapshot.get("items")
     gear_rows = equipment(items, enchants, gems, include_stats=include_stats) if isinstance(items, list) else None
-    return dict(builds=builds, equipment=gear_rows)
+    return dict(builds=builds if isinstance(snapshot.get("talents"), dict) else None, equipment=gear_rows)
 
 
 def progression(data):
@@ -217,13 +292,13 @@ def readiness(snapshot, awards, minimum_gs=None, minimum_ilvl=None, required=())
     for field, threshold in (("gearScore", minimum_gs), ("averageItemLevel", minimum_ilvl)):
         if threshold is not None:
             if not 0 <= threshold < float("inf"):
-                raise ValueError("Invalid minimum")
+                raise InvalidInput("Invalid minimum")
             actual = snapshot["character"].get(field)
             passed = actual >= threshold if type(actual) in (int, float) else None
             checks.append(dict(metric=field, minimum=threshold, actual=actual, passed=passed))
     for identifier in dict.fromkeys(required):
         if identifier <= 0:
-            raise ValueError("Invalid achievement ID")
+            raise InvalidInput("Invalid achievement ID")
         matching = [item for group in (awards or {}).get("groups", [])
                     for size in group.get("raidSizes", []) for item in size.get("achievements", [])
                     if item.get("id") == identifier]
@@ -236,7 +311,7 @@ def readiness(snapshot, awards, minimum_gs=None, minimum_ilvl=None, required=())
                 passed = False
         checks.append(dict(metric="achievement", id=identifier, passed=passed))
     if not checks:
-        raise ValueError("Specify a minimum or achievement")
+        raise InvalidInput("Specify a minimum or achievement")
     outcomes = [c["passed"] for c in checks]
     return dict(checks=checks, result="unmet" if False in outcomes else "unknown" if None in outcomes else "met")
 

@@ -14,7 +14,7 @@ The [SDK](PYTHON_SDK.md) exposes [WarmaneClient](../warmane_tools/sdk.py). Its a
 4. _read validates the parsed response and writes eligible cache entries. Explicit tracking stores character snapshots and progression separately from expiring cache rows. History uses observed order and retains provider timestamps.
 5. [Analysis](../warmane_tools/analysis.py) transforms data without network access. [FastAPI](../warmane_tools/api.py) creates a client per request against the same SQLite file and logs route templates. See [operations](OPERATIONS.md) for commands, retention and response behavior.
 
-Direct UwU profile reads use a distinct origin and spec namespace. The public Armory talent and guild readers accept local HTML only. The optional [addon](../addon/WarmaneLocks/) exports text manually and has no network integration.
+Direct UwU profile reads use a distinct origin and spec namespace. The Armory guild reader supports live and saved pages. Full talent-tree parsing accepts saved HTML only. The optional [addon](../addon/WarmaneLocks/) exports text manually and has no network integration.
 
 ## Design rules for future extensions
 
@@ -22,12 +22,12 @@ Direct UwU profile reads use a distinct origin and spec namespace. The public Ar
 2. Check the [request budget](RATE_LIMITS.md). Fetch only the requested [public resource](OPENAPI.yaml). Use the cached snapshot for a summary. Request full statistics, raid progress or saved sets only when needed.
 3. Validate HTTP status, content type and expected structure. Record provider, lookup key, retrieval time, source timestamp, coverage and evidence type. Distinguish a cache miss, an empty list, a partial response, a denial and a parse failure.
 4. Keep specialization identifiers local to each provider. Never join Armory spec 0, Raiding spec1 and UwU specId solely by number. Separate compact snapshot stats from detailed ratings. Preserve independent timestamps for equipment and rank.
-5. Display source and freshness alongside each result. Retain usable sections if another fails. No automatic write, refresh, login, scraping fallback or inference of ownership.
+5. Display source and freshness alongside each result. Retain usable sections if another fails. Use only the documented snapshot fallback. Never refresh a provider, log in or infer ownership automatically.
 
 ## Example decision
 
 If the character GET succeeds and achievements.available is false, display the cached equipment and mark progression unknown. If achievements are available but incomplete, show observed awards with a coverage warning. A 404 from the snapshot says only that Raiding lacks a cached entry.
 
-Armory character HTML and direct UwU views remain evidence sources outside the sampled JSON contract. Revisit them only after [verification](VERIFICATION_PLAN.md).
+On that specific 404 the sync and async clients read the public Armory profile through their normal transports. The shared parser checks the active profile path, displayed name and realm. Keep both providers under separate cache keys and retain Armory retrieval time independently of provider update time. See [profile sources](PYTHON_SDK.md#profile-sources).
 
 See the [unified data specification](UNIFIED_DATA_SPEC.md) for record fields, source mappings and rules for combining observations.

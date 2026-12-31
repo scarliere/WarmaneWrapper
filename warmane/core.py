@@ -10,6 +10,7 @@ from pathlib import Path
 
 import requests
 
+from warmane_tools.errors import ErrorCode, IdentityMismatch, InvalidInput, WarmaneError
 from warmane_tools.models import _character
 from warmane_tools.sdk import DEFAULT_REALM
 from warmane_tools.store import Store
@@ -90,18 +91,24 @@ class Warmane:
                     status = "partial"
                 else:
                     self.store.save(self._pending)
-            except sqlite3.Error:
+            except requests.Timeout:
                 status, data = "unavailable", None
-                pages.errors.append("Local storage unavailable")
+                pages.errors.append(ErrorCode.JAINA.message())
+            except requests.RequestException:
+                status, data = "unavailable", None
+                pages.errors.append(ErrorCode.THRALL.message())
+            except (sqlite3.Error, OSError):
+                status, data = "unavailable", None
+                pages.errors.append(ErrorCode.BOLVAR.message())
             except Failure as exc:
                 status = exc.status
-                pages.errors.append(str(exc))
-            except requests.RequestException:
-                status = "unavailable"
-                pages.errors.append("Transport failure")
+                pages.errors.append(exc.code.message(str(exc)))
+            except IdentityMismatch:
+                status, data = "invalid", None
+                pages.errors.append(ErrorCode.ONYXIA.message())
             except (ValueError, KeyError, IndexError, AttributeError, TypeError, RecursionError, OverflowError):
                 status, data = "invalid", None
-                pages.errors.append("Unexpected response structure")
+                pages.errors.append(ErrorCode.YSERA.message())
             finally:
                 self._pending.clear()
             record = dict(resource=resource, key=key, source=source, evidence="live" if data is not None else None,
@@ -112,12 +119,14 @@ class Warmane:
                 if self._allow_history:
                     try:
                         self.store.track(record)
-                    except sqlite3.Error:
+                    except (sqlite3.Error, OSError):
                         record["status"] = "partial"
-                        pages.errors.append("History write failed")
+                        pages.errors.append(ErrorCode.MURADIN.message())
                 else:
                     record["status"] = "partial"
-                    pages.errors.append("Provider prohibits retention")
+                    pages.errors.append(ErrorCode.ALEXSTRASZA.message())
+            # The shared site collector also emits plain-text warnings.
+            record["issues"] = [i if i.startswith("[") else ErrorCode.ANDUIN.message(i) for i in pages.errors]
             return record
 
     def character(self, name, realm, sections=("snapshot",), *, track=False):
@@ -128,7 +137,7 @@ class Warmane:
             sections = [sections]
         sections = list(dict.fromkeys(sections))
         if not sections or any(s not in SECTIONS for s in sections):
-            raise ValueError("Unknown or missing character section")
+            raise InvalidInput("Unknown or missing character section")
         records = []
         for section in sections:
             def load(pages):
@@ -137,6 +146,22 @@ class Warmane:
                 return payload
 
             record = self._read("character." + section, key, "raiding", load, track)
+            if section == "snapshot" and record["status"] == "cache_miss":
+                def armory(pages):
+                    try:
+                        page = pages.get(path + "/profile", ARM)
+                    except Failure as exc:
+                        if exc.code == ErrorCode.VALEERA:
+                            raise Failure("cache_miss", str(exc), ErrorCode.MAIEV) from None
+                        raise
+                    return analysis.armory_snapshot(page, name, realm)
+
+                fallback = self._read("character.snapshot", key, "armory", armory, track)
+                if fallback["status"] == "cache_miss":
+                    fallback["issues"] = [record["issues"][0] + " Warmane Armory also returned HTTP 404."]
+                elif fallback["data"] is None:
+                    fallback["issues"] = record["issues"] + fallback["issues"]
+                record = fallback
             records.append(record)
             if record["data"] is not None:
                 record["sourceUpdatedAt"] = record["data"].get("updatedAt")
@@ -153,14 +178,14 @@ class Warmane:
         def load(pages):
             summary = analysis.armory_pvp(pages.get(path, ARM), name, realm)
             if summary is None:
-                pages.errors.append("No public PvP summary on this Armory profile")
+                pages.errors.append(ErrorCode.REXXAR.message())
             return summary
 
         return [self._read("character.pvp", dict(name=name, realm=realm), "armory", load)]
 
     def uwu(self, name, realm, spec):
         if str(spec) not in ("1", "2", "3"):
-            raise ValueError("Expected UwU spec 1, 2 or 3")
+            raise InvalidInput("Expected UwU spec 1, 2 or 3")
         path = f"character/{segment(realm)}/{segment(name)}/{spec}"
         def load(pages):
             data = json.loads(self._fetch(UWU, path))
@@ -177,6 +202,7 @@ class Warmane:
         for row in snapshots:
             current = row.pop("data")
             row["character"] = current["character"]
+            row["source"] = current.get("source", "raiding")
             row["changes"] = analysis.compare(previous, current) if previous else None
             previous = current
         seen = set()
@@ -195,7 +221,7 @@ class Warmane:
         def load(pages):
             data = analysis.guild_profile(self._fetch(ARM, path), guild, realm)
             if not data["complete"]:
-                pages.errors.append("Visible roster differs from the listed member count")
+                pages.errors.append(ErrorCode.VARIAN.message())
             return data
 
         return [self._read("guild.roster", dict(guild=guild, realm=realm), "armory", load)]
@@ -225,6 +251,7 @@ class Warmane:
         if not left["data"] or not right["data"]:
             return [left, right]
         return dict(left=left["data"]["character"], right=right["data"]["character"],
+                    sources=[left["source"], right["source"]],
                     sourceTimes=[left["sourceUpdatedAt"], right["sourceUpdatedAt"]],
                     differences=analysis.compare(left["data"], right["data"]))
 
@@ -239,18 +266,20 @@ class Warmane:
                 refs[kind] = ref["data"]
                 if ref["issues"]:
                     snapshot["issues"].extend(ref["issues"])
-        return dict(character=snapshot["data"]["character"], sourceUpdatedAt=snapshot["sourceUpdatedAt"],
+        return dict(character=snapshot["data"]["character"], source=snapshot["source"],
+                    sourceUpdatedAt=snapshot["sourceUpdatedAt"],
                     issues=snapshot["issues"], **analysis.analyze(snapshot["data"], include_stats=include_stats, **refs))
 
     def readiness(self, name, realm, minimum_gs=None, minimum_ilvl=None, required=()):
         if minimum_gs is None and minimum_ilvl is None and not required:
-            raise ValueError("Specify at least one requirement")
+            raise InvalidInput("Specify at least one requirement")
         records = self.character(name, realm, ["snapshot","progression"] if required else ["snapshot"])
         snapshot = records[0]
         if not snapshot["data"]:
             return records
         awards = records[-1] if required else None
-        return dict(character=snapshot["data"]["character"], sourceUpdatedAt=snapshot["sourceUpdatedAt"],
+        return dict(character=snapshot["data"]["character"], source=snapshot["source"],
+                    sourceUpdatedAt=snapshot["sourceUpdatedAt"],
                     progressionUpdatedAt=awards["sourceUpdatedAt"] if required else None,
                     issues=[issue for r in records for issue in r["issues"]],
                     **analysis.readiness(snapshot["data"], awards and awards["data"],
@@ -258,7 +287,7 @@ class Warmane:
 
     def reference(self, kind):
         if kind not in REFERENCES:
-            raise ValueError("Unknown reference")
+            raise InvalidInput("Unknown reference")
         def load(pages):
             data = json.loads(self._fetch(RAIDING, kind))
             expected = str if kind == "enchants" else dict
@@ -273,7 +302,7 @@ class Warmane:
         if page in BOARDS:
             fields = BOARDS[page]
             if filters and len(filters) != len(fields) and not (page == "pveladder" and len(filters) < 3):
-                raise ValueError("Expected filters in order: " + ", ".join(fields))
+                raise InvalidInput("Expected filters in order: " + ", ".join(fields))
             path = page + ("/season" if page == "prestige" and filters else "")
             path += "".join("/" + segment(v) for v in filters)
             requested = dict(zip(fields, filters))
@@ -283,7 +312,7 @@ class Warmane:
                 record["key"]["selected"] = record["data"]["selected"]
             return [record]
         if page not in PAGES or filters:
-            raise ValueError("Unknown page or unexpected filters")
+            raise InvalidInput("Unknown page or unexpected filters")
         key = {"name": page} if page in ("terms", "privacy") else {}
         def load(p):
             if page == "population":
@@ -350,16 +379,20 @@ def _profile(record, show_gear, talents):
         print(record["status"], file=sys.stderr)
     else:
         try:
-            player = _character(record["data"], record["issues"])
+            player = _character(record["data"], record["issues"], record["source"])
         except (ValueError, TypeError, AttributeError, KeyError, IndexError, OverflowError):
-            print("Invalid character snapshot", file=sys.stderr)
+            print(ErrorCode.YSERA.message("Invalid character snapshot"), file=sys.stderr)
             return 1
         print(f"{show(player.name)} ({show(player.realm)})")
         print(f"Level {show(player.level)}  {show(player.race)}  {show(player.character_class)}")
         print(f"Guild {show(player.guild)}  GearScore {show(player.gearscore)}  Item level {show(player.average_item_level)}")
-        print(f"Updated {show(player.updated_at)}")
+        print(f"Source {player.source}  Updated {show(player.updated_at)}")
+        if player.source == "armory":
+            for label, totals in (player.raw.get("specializations") or {}).items():
+                print(f"Specialization {show(label)}  {show(totals)}")
         if not player.talents:
-            print("Builds unknown" if player.talents is None else "No builds listed")
+            unknown = "Talent ranks unknown" if player.source == "armory" else "Builds unknown"
+            print(unknown if player.talents is None else "No builds listed")
         for key, build in (player.talents or {}).items():
             print(f"{show(key)}  {show(build.name)}  {build.points} points")
             if talents:
@@ -403,6 +436,13 @@ def _lookup(client, name, realm, args):
                 or not (sections or args["pvp"] or spec)):
             sections.insert(0, "snapshot")
     records = client.character(name, realm, sections, track=args["track"]) if sections else []
+    profile = records[0] if records and records[0]["resource"] == "character.snapshot" else None
+    armory = profile if profile and profile["source"] == "armory" else None
+    if armory and armory["data"]:
+        for option, field, code in (("gear", "items", ErrorCode.MAGNI), ("talents", "talents", ErrorCode.MALFURION)):
+            if (args[option] or args["all"]) and armory["data"].get(field) is None:
+                armory["status"] = "partial"
+                armory["issues"].append(code.message())
     if (args["gear"] or args["all"]) and records[0]["data"]:
         rows = records[0]["data"].get("items")
         if isinstance(rows, list):
@@ -410,7 +450,16 @@ def _lookup(client, name, realm, args):
                 if isinstance(row, dict) and row.get("itemId"):
                     row.update(gear.labels(row, include_stats=True))
     if args["pvp"] or args["all"]:
-        records.extend(client.pvp(name, realm))
+        if armory:
+            # Reuse this page even when its cache policy forbids storage.
+            pvp = dict(armory, resource="character.pvp")
+            if armory["data"]:
+                summary = armory["data"]["pvp"]
+                pvp.update(data=summary, status="ok" if summary else "partial",
+                           issues=[] if summary else [ErrorCode.REXXAR.message()])
+            records.append(pvp)
+        else:
+            records.extend(client.pvp(name, realm))
     if spec or args["all"]:
         if spec in (None, "auto"):
             rank = next((r["data"] for r in records if r["resource"] == "performance.summary"), {})
@@ -421,7 +470,7 @@ def _lookup(client, name, realm, args):
             records.append(dict(resource="performance.encounter", key=dict(name=name, realm=realm),
                                 source="uwu", status="unavailable", evidence=None, data=None,
                                 observedAt=None, sourceUpdatedAt=None,
-                                issues=["No UwU spec reported. Supply --logs 1, 2 or 3."]))
+                                issues=[ErrorCode.VASHJ.message("No UwU spec reported. Supply --logs 1, 2 or 3.")]))
     return records
 
 
@@ -430,17 +479,26 @@ def _serve():
         import uvicorn
         from warmane_tools.api import app
     except ImportError:
-        print('Install the API with python -m pip install "warmane-wrapper[api]"', file=sys.stderr)
+        print(ErrorCode.MIMIRON.message(), file=sys.stderr)
         return 1
     uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False)
     return 0
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        if not message.startswith("["):
+            message = ErrorCode.KHADGAR.message(message)
+        super().error(message)
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__,
+    parser = _Parser(description=__doc__,
         epilog="Quick lookup: %(prog)s NAME [REALM] [OPTIONS]. See %(prog)s lookup --help for all flags.")
     parser.add_argument("--version", action="version", version=f"warmane {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
+    errors = commands.add_parser("errors", help="Explain an error code or list all codes offline")
+    errors.add_argument("code", nargs="?", type=str.upper, metavar="NAME")
     quick = commands.add_parser("lookup", help="Look up a name or HTTPS Armory profile URL")
     quick.add_argument("name")
     quick.add_argument("realm", nargs="?", help=f"Default: {DEFAULT_REALM}")
@@ -506,6 +564,13 @@ def main():
         argv.insert(0, "lookup")
     args = vars(parser.parse_args(argv))
     command = args.pop("command")
+    if command == "errors":
+        code = args["code"]
+        if code and code not in ErrorCode.__members__:
+            parser.error("Unknown error code. Run warmane errors to list all codes.")
+        for entry in ([ErrorCode[code]] if code else ErrorCode):
+            print(entry.message())
+        return 0
     if command == "serve":
         return _serve()
     try:
@@ -518,7 +583,7 @@ def main():
                 name, realm = match.groups()
             target = args["export"]
             if target and target.exists():
-                parser.error("Export destination already exists")
+                parser.error(ErrorCode.GAZLOWE.message())
             with Warmane() as client:
                 records = _lookup(client, name, DEFAULT_REALM if realm is None else realm, args)
             if target:
@@ -555,9 +620,18 @@ def main():
                 else:
                     records = getattr(client, command)(**args)
     except ValueError as exc:
+        if command == "inspect":
+            parser.error(ErrorCode.BRANN.message(str(exc)))
         parser.error(str(exc))
-    except (sqlite3.Error, OSError):
-        print("Unable to access local file or database", file=sys.stderr)
+    except WarmaneError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    except FileExistsError:
+        print(ErrorCode.GAZLOWE.message(), file=sys.stderr)
+        return 1
+    except (sqlite3.Error, OSError) as exc:
+        code = ErrorCode.BOLVAR if isinstance(exc, sqlite3.Error) else ErrorCode.HEMET
+        print(code.message(), file=sys.stderr)
         return 1
     print(json.dumps(records, allow_nan=False))
     if isinstance(records, list):
